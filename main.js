@@ -18,8 +18,26 @@ global.client = new Client({
 client.config = require('./config');
 
 const player = new Player(client, client.config.opt.discordPlayer);
-// Register the new Youtubei extractor
-player.extractors.register(YoutubeExtractor, {});
+// Register the Youtubei extractor. Set YOUTUBE_COOKIE in the environment
+// (a logged-in YouTube cookie string) to reduce 403/429 stream failures.
+const youtubeCookie = (process.env.YOUTUBE_COOKIE || '').trim();
+if (youtubeCookie) {
+    console.log('[music] YOUTUBE_COOKIE terdeteksi, extractor YouTube jalan dengan cookie login.');
+} else {
+    console.warn('[music] YOUTUBE_COOKIE kosong, extractor YouTube jalan tanpa cookie (rawan 403/429).');
+}
+player.extractors.register(YoutubeExtractor, youtubeCookie ? { cookie: youtubeCookie } : {});
+
+// Log full error stacks so stream/extractor failures are diagnosable from host logs.
+player.events.on('error', (queue, error) => {
+    console.error('[music] player error:', error && error.stack ? error.stack : error);
+});
+player.events.on('playerError', (queue, error, track) => {
+    console.error('[music] playerError track:', track && track.title, '\n', error && error.stack ? error.stack : error);
+});
+process.on('unhandledRejection', (reason) => {
+    console.error('[music] unhandledRejection:', reason && reason.stack ? reason.stack : reason);
+});
 
 console.clear();
 require('./loader');
