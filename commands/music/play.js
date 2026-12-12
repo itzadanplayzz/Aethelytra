@@ -1,6 +1,7 @@
 const { QueryType, useMainPlayer } = require('discord-player');
 const { ApplicationCommandOptionType, EmbedBuilder } = require('discord.js');
 const { Translate } = require('../../process_tools');
+const guard = require('../../playbackGuard');
 
 module.exports = {
     name: 'play',
@@ -32,6 +33,8 @@ module.exports = {
         }
 
         try {
+            // Explicit new playback: clear any previous /stop or breaker trip.
+            guard.beginPlayback(inter.guild.id);
             const { track } = await player.play(inter.member.voice.channel, song, {
                 nodeOptions: {
                     metadata: {

@@ -3,6 +3,7 @@ const path = require('path');
 const { QueryType, useMainPlayer, useQueue } = require('discord-player');
 const { ApplicationCommandOptionType, EmbedBuilder } = require('discord.js');
 const { Translate } = require('../../process_tools');
+const guard = require('../../playbackGuard');
 
 module.exports = {
     name: 'playlist',
@@ -71,7 +72,17 @@ module.exports = {
 
         const voiceChannel = inter.member.voice.channel;
 
+        // Generation token: /stop or the circuit breaker bumps it, and this
+        // loop then aborts instead of re-adding tracks / recreating the
+        // queue (which is why error spam continued after /stop).
+        const generation = guard.beginPlayback(inter.guild.id);
+        let aborted = false;
+
         for (let i = 0; i < totalSongs; i++) {
+            if (!guard.isCurrent(inter.guild.id, generation)) {
+                aborted = true;
+                break;
+            }
             const title = lines[i];
 
             try {
@@ -99,6 +110,16 @@ module.exports = {
                 failedCount++;
             }
 
+            // /stop or the breaker may have fired while we were awaiting
+            // search/play above; if a queue got (re)created in the
+            // meantime, tear it down again and stop queuing.
+            if (!guard.isCurrent(inter.guild.id, generation)) {
+                aborted = true;
+                const queue = useQueue(inter.guild);
+                if (queue) guard.destroyQueue(queue);
+                break;
+            }
+
             const processed = i + 1;
             if (processed % 25 === 0 && processed < totalSongs) {
                 try {
@@ -117,7 +138,9 @@ module.exports = {
         const finalEmbed = new EmbedBuilder()
             .setColor('#2f3136')
             .setAuthor({
-                name: await Translate(`Playlist finished! ${successCount} queued, ${failedCount} failed (${totalSongs} total). <✅>`)
+                name: aborted
+                    ? await Translate(`Playlist stopped. ${successCount} queued, ${failedCount} failed, ${totalSongs - successCount - failedCount} not processed (${totalSongs} total). <❌>`)
+                    : await Translate(`Playlist finished! ${successCount} queued, ${failedCount} failed (${totalSongs} total). <✅>`)
             });
         await inter.editReply({ embeds: [finalEmbed] });
     }
