@@ -86,10 +86,18 @@ module.exports = {
             const title = lines[i];
 
             try {
-                const res = await player.search(title, {
+                // SoundCloud first (YouTube stream extraction is unreliable
+                // without a cookie), fall back to AUTO (YouTube etc.).
+                let res = await player.search(title, {
                     requestedBy: inter.member,
-                    searchEngine: QueryType.AUTO
-                });
+                    searchEngine: QueryType.SOUNDCLOUD_SEARCH
+                }).catch(() => null);
+                if (!res?.tracks?.length) {
+                    res = await player.search(title, {
+                        requestedBy: inter.member,
+                        searchEngine: QueryType.AUTO
+                    });
+                }
 
                 const track = res?.tracks?.[0];
                 if (!track) {
