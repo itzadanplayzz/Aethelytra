@@ -35,7 +35,7 @@ module.exports = {
         try {
             // Explicit new playback: clear any previous /stop or breaker trip.
             guard.beginPlayback(inter.guild.id);
-            const { track } = await player.play(inter.member.voice.channel, song, {
+            const { track, queue } = await player.play(inter.member.voice.channel, song, {
                 nodeOptions: {
                     metadata: {
                         channel: inter.channel
@@ -48,6 +48,10 @@ module.exports = {
                 }
             });
 
+            // Existing queue: nodeOptions.metadata was ignored by
+            // nodes.create(), so set it explicitly.
+            guard.ensureMetadata(queue, inter.channel);
+            console.log(`[music] /play queued: ${track.title} source=${track.source || '?'} extractor=${track.extractor && track.extractor.identifier ? track.extractor.identifier : '?'} url=${track.url || '?'}`);
             defaultEmbed.setAuthor({ name: await Translate(`Loading <${track.title}> to the queue... <✅>`) });
             await inter.editReply({ embeds: [defaultEmbed] });
         } catch (error) {

@@ -1,6 +1,7 @@
 const { ApplicationCommandOptionType, EmbedBuilder } = require('discord.js');
 const { QueryType, useMainPlayer } = require('discord-player');
 const { Translate } = require('../../process_tools');
+const guard = require('../../playbackGuard');
 
 module.exports = {
     name: 'search',
@@ -35,6 +36,7 @@ module.exports = {
             leaveOnEnd: client.config.opt.leaveOnEnd,
             leaveOnEmpty: client.config.opt.leaveOnEmpty
         });
+        guard.ensureMetadata(queue, inter.channel);
         const maxTracks = res.tracks.slice(0, 10);
 
         const embed = new EmbedBuilder()

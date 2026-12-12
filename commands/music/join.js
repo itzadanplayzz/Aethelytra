@@ -1,6 +1,7 @@
 const { useMainPlayer, useQueue } = require('discord-player');
 const { EmbedBuilder } = require('discord.js');
 const { Translate } = require('../../process_tools');
+const guard = require('../../playbackGuard');
 
 module.exports = {
     name: 'join',
@@ -26,6 +27,7 @@ module.exports = {
                 });
             }
 
+            guard.ensureMetadata(queue, inter.channel);
             if (!queue.connection) {
                 await queue.connect(inter.member.voice.channel);
             }

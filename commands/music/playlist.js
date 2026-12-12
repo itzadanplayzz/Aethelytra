@@ -75,6 +75,9 @@ module.exports = {
         // Generation token: /stop or the circuit breaker bumps it, and this
         // loop then aborts instead of re-adding tracks / recreating the
         // queue (which is why error spam continued after /stop).
+        // Pre-create / fix up the queue so it always has metadata,
+        // even if it already existed without any.
+        guard.ensureMetadata(player.nodes.create(inter.guild, nodeOptions), inter.channel);
         const generation = guard.beginPlayback(inter.guild.id);
         let aborted = false;
 
@@ -104,6 +107,7 @@ module.exports = {
                     failedCount++;
                 } else {
                     const queue = useQueue(inter.guild);
+                    if (queue) guard.ensureMetadata(queue, inter.channel);
                     if (!queue || !queue.isPlaying()) {
                         await player.play(voiceChannel, track, {
                             nodeOptions
