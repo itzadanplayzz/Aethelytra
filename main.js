@@ -2,7 +2,7 @@ require('dotenv').config();
 
 const { Player } = require('discord-player');
 const { Client, GatewayIntentBits } = require('discord.js');
-const { YoutubeiExtractor } = require('discord-player-youtubei'); // Import the new extractor
+const { YoutubeExtractor } = require('discord-player-youtubei');
 
 global.client = new Client({
     intents: [
@@ -19,7 +19,7 @@ client.config = require('./config');
 
 const player = new Player(client, client.config.opt.discordPlayer);
 // Register the new Youtubei extractor
-player.extractors.register(YoutubeiExtractor, {});
+player.extractors.register(YoutubeExtractor, {});
 
 console.clear();
 require('./loader');
