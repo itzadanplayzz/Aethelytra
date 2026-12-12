@@ -1,5 +1,13 @@
 const config = require("./config");
 
+// The translate function is loaded asynchronously by GetTranslationModule().
+// Keep it in a declared variable (mirrored to global.translate for any
+// panel code that reads it there) instead of assigning to an undeclared
+// bare `translate`, which throws ReferenceError when Translate() runs
+// before the module has loaded.
+let translateFn = null;
+global.translate = null;
+
 module.exports = {
   Translate: async (text = "", lang = "", allLowerCase = false) => {
     let output;
@@ -7,14 +15,15 @@ module.exports = {
 
     let reg = /<([^>]+)>/g;
 
-    if (!translate) {
-      console.warn("❌ No translation module detected! ❌");
+    // Apparently doing this searches it without crashing. Damn
+    !lang ? (lang = config.app?.lang) : (lang = lang);
+
+    // English (the configured default) never needs the module, and a
+    // not-yet-loaded module must fall back to unchanged text, not crash.
+    if (lang === "en" || !translateFn) {
       output = getUnchangedText(text);
       return output;
     }
-
-    // Apparently doing this searches it without crashing. Damn
-    !lang ? (lang = config.app?.lang) : (lang = lang);
 
     if (!text || !lang)
       throw new Error(
@@ -37,9 +46,9 @@ module.exports = {
                     setTimeout(() => {
                       reject(new Error('❗ TimeoutRaisedError: The Translation took too long to complete! Skipping... ❗'))}, wait_time);
                   })
-                  Tranlate_buff = await Promise.race([translate(str, lang), timeout]);
+                  Tranlate_buff = await Promise.race([translateFn(str, lang), timeout]);
                 } else{
-                  Tranlate_buff = await translate(str, lang);
+                  Tranlate_buff = await translateFn(str, lang);
                 }
 
                 if(!allLowerCase) return Tranlate_buff;
@@ -68,10 +77,14 @@ module.exports = {
   GetTranslationModule: async () => {
     try {
       const module = await import("translate");
-      translate = module.default || module;
+      translateFn = module.default || module;
+      global.translate = translateFn;
     } catch (e) {
-      throw new Error(
-        `❌ The translate module could not load properly. Please contact an Developers ❌ \n\n\nError:${e}`
+      // Do not throw: loader.js waits on this before registering events
+      // and commands, so a translate failure must not stop the bot.
+      // Translate() falls back to unchanged text while translateFn is null.
+      console.warn(
+        `❌ The translate module could not load properly, continuing without translation ❌ \n\n\nError:${e}`
       );
     }
   },
@@ -87,7 +100,7 @@ function verifyLang(lang) {
 }
 
 function getUnchangedText(text) {
-  return text
+  return String(text ?? "")
     .replace(/<<@(\d+)>>/g, "<@$1>")
     .replace(/>/g, "")
     .replace(/</g, "")
@@ -125,7 +138,7 @@ function genConfigError(dict = 'app', key = 'token', error = '') {
       for (let [k, v] of Object.entries(config[dict])) {
         console.error(
           color.green(`\t${k}: `) + 
-          (k != key ? color.blue(`'${v}'`) : color.yellow(`> > >`) + color.red(`'${v}'`) + color.yellow(`< < <`))
+          (k != key ? color.blue(`'${String(v)}'`) : color.yellow(`> > >`) + color.red(`'${String(v)}'`) + color.yellow(`< < <`))
         );
       }
       console.error(color.magenta(`},`))

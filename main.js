@@ -2,7 +2,14 @@ require('dotenv').config();
 
 const { Player } = require('discord-player');
 const { Client, GatewayIntentBits } = require('discord.js');
-const { YoutubeExtractor } = require('discord-player-youtubei');
+// discord-player-youtubei 3.1.4 exports YoutubeiExtractor; newer 3.x
+// releases renamed it to YoutubeExtractor. Accept either name so a fresh
+// install/redeploy on the panel does not crash on an undefined extractor.
+const youtubei = require('discord-player-youtubei');
+const YoutubeExtractor = youtubei.YoutubeExtractor || youtubei.YoutubeiExtractor;
+if (!YoutubeExtractor) {
+    throw new Error('discord-player-youtubei: YoutubeExtractor/YoutubeiExtractor export not found');
+}
 const { DefaultExtractors } = require('@discord-player/extractor');
 
 global.client = new Client({
@@ -79,7 +86,8 @@ process.on('unhandledRejection', (reason) => {
 });
 
 console.clear();
-require('./loader');
+// loader.js exports a function (panel structure); call it with the client.
+require('./loader')(client);
 
 client.login(client.config.app.token).catch(async (e) => {
     if (e.message === 'An invalid token was provided.') {
