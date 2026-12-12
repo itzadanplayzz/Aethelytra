@@ -3,6 +3,7 @@ require('dotenv').config();
 const { Player } = require('discord-player');
 const { Client, GatewayIntentBits } = require('discord.js');
 const { YoutubeExtractor } = require('discord-player-youtubei');
+const { DefaultExtractors } = require('@discord-player/extractor');
 
 global.client = new Client({
     intents: [
@@ -18,15 +19,53 @@ global.client = new Client({
 client.config = require('./config');
 
 const player = new Player(client, client.config.opt.discordPlayer);
-// Register the Youtubei extractor. Set YOUTUBE_COOKIE in the environment
-// (a logged-in YouTube cookie string) to reduce 403/429 stream failures.
-const youtubeCookie = (process.env.YOUTUBE_COOKIE || '').trim();
+
+// YouTube cookie sources, in order:
+// 1. YOUTUBE_COOKIE env (raw cookie string)
+// 2. cookies.txt file (Netscape format, e.g. exported from a logged-in
+//    browser; path overridable via YOUTUBE_COOKIE_FILE, default ./cookies.txt)
+function loadYoutubeCookie() {
+    const fromEnv = (process.env.YOUTUBE_COOKIE || '').trim();
+    if (fromEnv) return { cookie: fromEnv, source: 'env YOUTUBE_COOKIE' };
+    const fs = require('fs');
+    const path = require('path');
+    const file = process.env.YOUTUBE_COOKIE_FILE || path.join(__dirname, 'cookies.txt');
+    try {
+        if (!fs.existsSync(file)) return { cookie: '', source: '' };
+        const pairs = [];
+        for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#')) continue;
+            const parts = trimmed.split('\t');
+            if (parts.length >= 7) {
+                // Netscape: domain, flag, path, secure, expiry, name, value
+                pairs.push(`${parts[5]}=${parts.slice(6).join('\t')}`);
+            } else if (trimmed.includes('=')) {
+                pairs.push(trimmed.replace(/;$/, ''));
+            }
+        }
+        if (pairs.length) return { cookie: pairs.join('; '), source: `file ${path.basename(file)} (${pairs.length} cookie)` };
+    } catch (err) {
+        console.error('[music] gagal baca cookies.txt:', err && err.stack ? err.stack : err);
+    }
+    return { cookie: '', source: '' };
+}
+
+const { cookie: youtubeCookie, source: cookieSource } = loadYoutubeCookie();
 if (youtubeCookie) {
-    console.log('[music] YOUTUBE_COOKIE terdeteksi, extractor YouTube jalan dengan cookie login.');
+    console.log(`[music] cookie YouTube terdeteksi dari ${cookieSource}, extractor jalan dengan cookie login.`);
 } else {
-    console.warn('[music] YOUTUBE_COOKIE kosong, extractor YouTube jalan tanpa cookie (rawan 403/429).');
+    console.warn('[music] cookie YouTube tidak ada (env YOUTUBE_COOKIE / cookies.txt kosong), extractor jalan tanpa cookie (rawan 403/429), fallback SoundCloud aktif.');
 }
 player.extractors.register(YoutubeExtractor, youtubeCookie ? { cookie: youtubeCookie } : {});
+
+// SoundCloud, Spotify, Apple Music, Vimeo, Reverbnation, Attachment.
+// Spotify/Apple Music tracks bridge to a playable source automatically.
+player.extractors.loadMulti(DefaultExtractors).then(() => {
+    console.log('[music] extractor bawaan terdaftar: SoundCloud, Spotify, Apple Music, Vimeo, dll.');
+}).catch((err) => {
+    console.error('[music] gagal daftar extractor bawaan:', err && err.stack ? err.stack : err);
+});
 
 // Log full error stacks so stream/extractor failures are diagnosable from host logs.
 player.events.on('error', (queue, error) => {
