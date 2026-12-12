@@ -74,6 +74,15 @@ player.extractors.loadMulti(DefaultExtractors).then(() => {
     console.error('[music] gagal daftar extractor bawaan:', err && err.stack ? err.stack : err);
 });
 
+// Guarantee every queue has metadata from birth. nodes.create() returns
+// an existing queue and ignores new options, so a queue first created
+// without metadata stayed metadata-less and crashed playerFinish.
+const playbackGuard = require('./playbackGuard');
+player.events.on('queueCreate', (queue) => {
+    playbackGuard.ensureMetadata(queue);
+    console.log('[music] queueCreate guild:', queue && queue.guild ? queue.guild.id : '?', 'metadata channel:', !!(queue && queue.metadata && queue.metadata.channel));
+});
+
 // Log full error stacks so stream/extractor failures are diagnosable from host logs.
 player.events.on('error', (queue, error) => {
     console.error('[music] player error:', error && error.stack ? error.stack : error);

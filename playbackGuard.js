@@ -7,9 +7,26 @@
 //   playerSkip / error can all fire for the same failure). Only the first
 //   failure and the circuit-breaker summary are sent to the channel;
 //   everything in between is console-only.
+// - Queue metadata is guaranteed to exist (see ensureMetadata): a queue
+//   created without metadata used to crash playerFinish on
+//   queue.metadata.lyricsThread. discord-player's nodes.create() returns
+//   an existing queue and silently ignores new options (metadata
+//   included), so passing metadata to player.play()/nodes.create() is
+//   NOT enough when the queue already exists.
+// - A track that "finishes" without ever starting (or ends a few seconds
+//   in) is a silent stream-extraction failure: the extractor handed
+//   ffmpeg an empty/blocked stream, ffmpeg exited cleanly, and the
+//   dispatcher emitted finish with no playerStart/playerError at all.
+//   checkSilentFinish() detects that so it is logged and counted like
+//   any other failure instead of looking like a normal track end.
 
 const MAX_CONSECUTIVE_FAILURES = 5;
 const DEDUPE_WINDOW_MS = 10000;
+// A started track that ends faster than this (while being much longer)
+// never really played: the stream was empty/blocked.
+const SILENT_FINISH_MAX_ELAPSED_MS = 4000;
+// Tracks genuinely shorter than this may legitimately finish fast.
+const SILENT_FINISH_MIN_DURATION_MS = 15000;
 
 const states = new Map();
 
@@ -24,10 +41,45 @@ function getState(guildId) {
             consecutiveFailures: 0,
             lastFailureKey: null,
             lastFailureAt: 0,
+            startedTrackKey: null,
+            startedAt: 0,
+            intentionalSkipKey: null,
+            intentionalSkipAt: 0,
         };
         states.set(key, state);
     }
     return state;
+}
+
+function trackKey(track) {
+    if (!track) return 'unknown-track';
+    return String(track.id || track.url || track.title || 'unknown-track');
+}
+
+function guildIdOf(queue) {
+    return queue && queue.guild ? queue.guild.id : null;
+}
+
+// Guarantee queue.metadata is an object (with a text channel when one is
+// known). Safe to call on every event/command; never throws.
+function ensureMetadata(queue, channel) {
+    if (!queue) return null;
+    try {
+        const current = queue.metadata;
+        if (!current || typeof current !== 'object') {
+            const next = channel ? { channel } : {};
+            if (typeof queue.setMetadata === 'function') queue.setMetadata(next);
+            else queue.metadata = next;
+        } else if (channel && !current.channel) {
+            const next = { ...current, channel };
+            if (typeof queue.setMetadata === 'function') queue.setMetadata(next);
+            else queue.metadata = next;
+        }
+        return queue.metadata;
+    } catch (e) {
+        console.error('[music] ensureMetadata gagal:', e && e.message ? e.message : e);
+        return null;
+    }
 }
 
 // Called when the user explicitly starts playback (/play, /playlist).
@@ -40,6 +92,10 @@ function beginPlayback(guildId) {
     state.consecutiveFailures = 0;
     state.lastFailureKey = null;
     state.lastFailureAt = 0;
+    state.startedTrackKey = null;
+    state.startedAt = 0;
+    state.intentionalSkipKey = null;
+    state.intentionalSkipAt = 0;
     return state.generation;
 }
 
@@ -69,23 +125,78 @@ function noteSuccess(guildId) {
     state.lastFailureAt = 0;
 }
 
+// playerStart fired: remember which track actually started, and when.
+function noteTrackStarted(queue, track) {
+    const state = getState(guildIdOf(queue));
+    state.startedTrackKey = trackKey(track || (queue ? queue.currentTrack : null));
+    state.startedAt = Date.now();
+}
+
+// A manual skip/jump/seek-over-threshold also ends the dispatcher and
+// fires playerFinish; that finish must not be counted as a failure.
+function noteIntentionalSkip(queue, track) {
+    const state = getState(guildIdOf(queue));
+    state.intentionalSkipKey = trackKey(track || (queue ? queue.currentTrack : null));
+    state.intentionalSkipAt = Date.now();
+}
+
+// Decide whether a playerFinish was a silent extraction failure.
+// Returns { silent, reason, elapsedMs } where reason is
+// 'no-playerStart' | 'ended-too-fast' | null.
+function checkSilentFinish(queue, track) {
+    const none = { silent: false, reason: null, elapsedMs: null };
+    if (!queue || !track) return none;
+    const state = getState(guildIdOf(queue));
+    const key = trackKey(track);
+    const now = Date.now();
+
+    const started = state.startedTrackKey === key;
+    const elapsedMs = started ? now - state.startedAt : null;
+    if (started) {
+        state.startedTrackKey = null;
+        state.startedAt = 0;
+    }
+
+    if (state.stopped || state.tripped) return { ...none, elapsedMs };
+
+    if (state.intentionalSkipKey === key && now - state.intentionalSkipAt < DEDUPE_WINDOW_MS) {
+        state.intentionalSkipKey = null;
+        state.intentionalSkipAt = 0;
+        return { ...none, elapsedMs };
+    }
+
+    // Already counted via playerSkip (ERR_NO_STREAM path also emits a
+    // dispatcher finish): do not count or log it twice.
+    if (state.lastFailureKey === key && now - state.lastFailureAt < DEDUPE_WINDOW_MS) {
+        return { ...none, elapsedMs };
+    }
+
+    const durationMs = Number(track.durationMS) || 0;
+    if (durationMs > 0 && durationMs < SILENT_FINISH_MIN_DURATION_MS) {
+        return { ...none, elapsedMs };
+    }
+
+    if (!started) return { silent: true, reason: 'no-playerStart', elapsedMs: null };
+    if (elapsedMs !== null && elapsedMs < SILENT_FINISH_MAX_ELAPSED_MS) {
+        return { silent: true, reason: 'ended-too-fast', elapsedMs };
+    }
+    return { ...none, elapsedMs };
+}
+
 // Count one failed track. Returns { count, action } where action is:
 // - 'notify-first': first failure, one brief channel notice is OK
 // - 'silent':       log only, no channel message
 // - 'trip':         circuit breaker just tripped (returned exactly once);
 //                   caller must clear/delete the queue and send one summary
 function noteFailure(queue, track) {
-    const guildId = queue && queue.guild ? queue.guild.id : null;
-    const state = getState(guildId);
+    const state = getState(guildIdOf(queue));
 
     if (state.stopped || state.tripped) {
         return { count: state.consecutiveFailures, action: 'silent' };
     }
 
     const failedTrack = track || (queue ? queue.currentTrack : null);
-    const key = failedTrack
-        ? String(failedTrack.id || failedTrack.url || failedTrack.title || 'unknown-track')
-        : 'unknown-track';
+    const key = trackKey(failedTrack);
     const now = Date.now();
     if (key === state.lastFailureKey && now - state.lastFailureAt < DEDUPE_WINDOW_MS) {
         return { count: state.consecutiveFailures, action: 'silent' };
@@ -117,11 +228,16 @@ function destroyQueue(queue) {
 
 module.exports = {
     MAX_CONSECUTIVE_FAILURES,
+    ensureMetadata,
+    trackKey,
     beginPlayback,
     markStopped,
     isCurrent,
     isStopped,
     noteSuccess,
     noteFailure,
+    noteTrackStarted,
+    noteIntentionalSkip,
+    checkSilentFinish,
     destroyQueue,
 };
