@@ -1,5 +1,6 @@
 const { Translate } = require('../../process_tools');
 const { useMainPlayer } = require('discord-player');
+const guard = require('../../playbackGuard');
 
 // AFK home: auto-join Nobar/Ngobrol on startup, like the old AFK-Bot.
 const AFK_GUILD_ID = '1382229810335453206';
@@ -29,6 +30,7 @@ module.exports = async (client) => {
             leaveOnEndCooldown: client.config.opt.leaveOnEndCooldown,
         });
 
+        guard.ensureMetadata(queue, textChannel);
         if (!queue.connection) {
             await queue.connect(voiceChannel);
         }
