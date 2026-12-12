@@ -1,7 +1,11 @@
 const { ActionRowBuilder, ButtonBuilder, EmbedBuilder } = require("discord.js");
 const { Translate } = require("../../process_tools");
+const guard = require("../../playbackGuard");
 
 module.exports = (queue, track) => {
+  // A track actually started: reset the consecutive-failure counter so
+  // scattered failures across a long playlist never trip the breaker.
+  guard.noteSuccess(queue && queue.guild ? queue.guild.id : null);
   if (!client.config.app.loopMessage && queue.repeatMode !== 0) return;
 
   let EmojiState = client.config.app.enableEmojis;
