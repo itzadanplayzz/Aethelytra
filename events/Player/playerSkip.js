@@ -6,7 +6,17 @@ const guard = require("../../playbackGuard");
 // error only log to console, so one failed track can no longer produce
 // several channel messages, and a run of failures trips the circuit
 // breaker instead of spamming one embed per song.
-module.exports = (queue, track) => {
+module.exports = (queue, track, reason) => {
+    guard.ensureMetadata(queue);
+    // Manual skip/jump/seek is not a failure and must not trip the
+    // breaker; only ERR_NO_STREAM (extraction failed) counts. The
+    // dispatcher finish that follows a manual skip is also marked
+    // intentional so playerFinish does not count it as silent failure.
+    if (reason && reason !== 'ERR_NO_STREAM') {
+        guard.noteIntentionalSkip(queue, track);
+        console.log(`[music] playerSkip (${reason}): ${track ? track.title : 'unknown track'}`);
+        return;
+    }
     const { count, action } = guard.noteFailure(queue, track);
     console.warn(`[music] track failed (${count} consecutive): ${track ? track.title : 'unknown track'}`);
 

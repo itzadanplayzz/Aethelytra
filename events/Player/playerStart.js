@@ -3,9 +3,14 @@ const { Translate } = require("../../process_tools");
 const guard = require("../../playbackGuard");
 
 module.exports = (queue, track) => {
+  guard.ensureMetadata(queue);
   // A track actually started: reset the consecutive-failure counter so
-  // scattered failures across a long playlist never trip the breaker.
+  // scattered failures across a long playlist never trip the breaker,
+  // and remember the start so playerFinish can tell a real end from a
+  // silent extraction failure (finish without start).
   guard.noteSuccess(queue && queue.guild ? queue.guild.id : null);
+  guard.noteTrackStarted(queue, track);
+  console.log(`[music] playerStart: ${track ? track.title : 'unknown track'}`);
   if (!client.config.app.loopMessage && queue.repeatMode !== 0) return;
 
   let EmojiState = client.config.app.enableEmojis;
@@ -19,7 +24,7 @@ module.exports = (queue, track) => {
     const embed = new EmbedBuilder()
       .setAuthor({
         name: await Translate(
-          `Started playing <${track.title}> in <${queue.channel.name}> <🎧>`
+          `Started playing <${track.title}> in <${queue.channel ? queue.channel.name : 'voice'}> <🎧>`
         ),
         iconURL: track.thumbnail,
       })
@@ -57,6 +62,7 @@ module.exports = (queue, track) => {
       skip,
       lyrics
     );
-    queue.metadata.channel.send({ embeds: [embed], components: [row1] });
-  })();
+    const channel = queue.metadata ? queue.metadata.channel : null;
+    if (channel) await channel.send({ embeds: [embed], components: [row1] }).catch(() => {});
+  })().catch((e) => console.error('[music] playerStart handler error:', e));
 };
