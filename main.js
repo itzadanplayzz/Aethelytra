@@ -25,7 +25,20 @@ global.client = new Client({
 
 client.config = require('./config');
 
-const player = new Player(client, client.config.opt.discordPlayer);
+let ffmpegPath = null;
+try { ffmpegPath = require('ffmpeg-static'); } catch (e) { /* fall back to system ffmpeg */ }
+const player = new Player(client, {
+    ...client.config.opt.discordPlayer,
+    ...(ffmpegPath ? { ffmpegPath } : {}),
+});
+console.log(`[music] ffmpegPath: ${ffmpegPath || '(sistem)'}, skipFFmpeg: ${client.config.opt.discordPlayer.skipFFmpeg}`);
+try {
+    const { DependencyReportGenerator } = require('discord-player');
+    const report = DependencyReportGenerator.generate();
+    console.log('[music] dependency report:', JSON.stringify(report));
+} catch (e) {
+    console.error('[music] dependency report gagal:', e && e.message ? e.message : e);
+}
 
 // YouTube cookie sources, in order:
 // 1. YOUTUBE_COOKIE env (raw cookie string or Netscape format)
