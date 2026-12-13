@@ -260,24 +260,90 @@ function isSoundCloudPreview(track) {
     return duration === 30000 && fullDuration > 30000;
 }
 
+// discord-player v7 SearchResult.tracks is a GETTER-ONLY property:
+// `res.tracks = playable` silently does nothing (non-strict mode), so
+// the preview filter was lost, the fallback check below saw the
+// original 10 tracks, never fell back, and the preview track got
+// queued. Always apply a filtered list through setTracks().
+function applyTracks(res, tracks) {
+    if (!res) return res;
+    if (typeof res.setTracks === 'function') res.setTracks(tracks);
+    else res.tracks = tracks;
+    // A playlist result is queued as res.playlist by /play, so its
+    // tracks must be filtered too (Playlist.tracks is a plain field).
+    if (res.playlist && Array.isArray(res.playlist.tracks)) {
+        res.playlist.tracks = res.playlist.tracks.filter((track) => !isSoundCloudPreview(track));
+    }
+    return res;
+}
+
+// Drop preview-only tracks from a result in place (via setTracks).
+// Returns how many were dropped.
+function dropPreviews(res, query, engineLabel) {
+    if (!res?.tracks?.length) return 0;
+    const playable = res.tracks.filter((track) => !isSoundCloudPreview(track));
+    const dropped = res.tracks.length - playable.length;
+    if (dropped > 0) {
+        console.log(`[music] search "${query}" (${engineLabel}): ${dropped} track SoundCloud preview-only dibuang, sisa ${playable.length}`);
+    }
+    applyTracks(res, playable);
+    return dropped;
+}
+
+// Explicit fallback chain when SoundCloud has nothing playable (e.g.
+// every result is a Go+ preview). QueryType.AUTO is NOT used here: it
+// can resolve straight back to the same source. YouTube runs with the
+// login cookie registered in main.js; Spotify/Apple Music bridge to a
+// playable source. Returns the first result with playable tracks, or
+// null when every source is empty/failing.
+const FALLBACK_ENGINES = [
+    QueryType.YOUTUBE_SEARCH,
+    QueryType.SPOTIFY_SEARCH,
+    QueryType.APPLE_MUSIC_SEARCH,
+];
+
+async function searchFallback(player, query, requestedBy) {
+    for (const engine of FALLBACK_ENGINES) {
+        let res = null;
+        try {
+            res = await player.search(query, { requestedBy, searchEngine: engine });
+        } catch (e) {
+            console.log(`[music] fallback ${engine} "${query}" gagal: ${e && e.message ? e.message : e}`);
+            continue;
+        }
+        dropPreviews(res, query, engine);
+        const count = res?.tracks?.length || 0;
+        console.log(`[music] fallback ${engine} "${query}" -> tracks=${count} source=${res?.tracks?.[0]?.source || '?'}`);
+        if (count > 0) return res;
+    }
+    return null;
+}
+
 async function searchTrack(player, query, requestedBy) {
-    let res;
+    let res = null;
     if (isUrlQuery(query)) {
-        res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO });
+        res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO }).catch(() => null);
+        const firstDropped = res?.tracks?.find((track) => isSoundCloudPreview(track));
+        dropPreviews(res, query, QueryType.AUTO);
+        if (!res?.tracks?.length && firstDropped) {
+            // Direct link to a preview-only track: search the same song
+            // on another source instead of queueing 30s of silence.
+            const fallbackQuery = [firstDropped.author, firstDropped.title].filter(Boolean).join(' ').trim();
+            if (fallbackQuery) {
+                console.log(`[music] link preview-only, fallback cari "${fallbackQuery}" di sumber lain`);
+                res = (await searchFallback(player, fallbackQuery, requestedBy)) || res;
+            }
+        }
     } else {
         res = await player.search(query, { requestedBy, searchEngine: QueryType.SOUNDCLOUD_SEARCH }).catch(() => null);
-        if (res?.tracks?.length) {
-            const playable = res.tracks.filter((track) => !isSoundCloudPreview(track));
-            if (playable.length < res.tracks.length) {
-                console.log(`[music] search "${query}": ${res.tracks.length - playable.length} track SoundCloud preview-only dibuang, sisa ${playable.length}`);
-            }
-            res.tracks = playable;
-        }
+        dropPreviews(res, query, QueryType.SOUNDCLOUD_SEARCH);
         if (!res?.tracks?.length) {
-            res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO });
-            if (res?.tracks?.length) {
-                res.tracks = res.tracks.filter((track) => !isSoundCloudPreview(track));
-            }
+            // SoundCloud empty or ALL results preview-only: really move
+            // to another source (YouTube with cookie, then Spotify,
+            // then Apple Music).
+            const fallback = await searchFallback(player, query, requestedBy);
+            if (fallback) res = fallback;
+            else if (res) applyTracks(res, []); // never hand back previews
         }
     }
 
