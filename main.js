@@ -222,6 +222,9 @@ const allExtractorsReady = extractorsReady.then(async () => {
 // an existing queue and ignores new options, so a queue first created
 // without metadata stayed metadata-less and crashed playerFinish.
 const playbackGuard = require('./playbackGuard');
+// Playlist resolver in playbackGuard uses the same cookie so
+// private/liked YouTube playlists can resolve too.
+if (youtubeCookie) playbackGuard.setYoutubeCookie(youtubeCookie);
 player.events.on('queueCreate', (queue) => {
     playbackGuard.ensureMetadata(queue);
     console.log('[music] queueCreate guild:', queue && queue.guild ? queue.guild.id : '?', 'metadata channel:', !!(queue && queue.metadata && queue.metadata.channel));

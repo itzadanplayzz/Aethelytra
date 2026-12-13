@@ -1,5 +1,5 @@
 // Shared playback guard: stops error spam when many tracks fail in a row.
-const { QueryType } = require('discord-player');
+const { QueryType, Track, Playlist, SearchResult } = require('discord-player');
 //
 // - /stop and the circuit breaker bump a per-guild "generation" so an
 //   in-progress /playlist queuing loop aborts instead of re-adding tracks
@@ -336,8 +336,228 @@ async function searchYoutube(player, query, requestedBy) {
     return res;
 }
 
+// --- YouTube / YouTube Music playlist URLs --------------------------
+// discord-player-youtubei only claims single-video URLs and text
+// searches; a playlist URL (youtube.com/playlist?list=PL... or
+// music.youtube.com/playlist?list=PL...) matched NO extractor, so
+// /play answered "No results" with tracks=0 (tes Raden 13 Des 22:21).
+// Resolve playlists ourselves through the Innertube browse endpoint
+// (browseId "VL<playlistId>"), following continuation tokens, and
+// hand /play a real discord-player Playlist of Track objects whose
+// url is the plain watch URL. Streaming then goes through the normal
+// generic path: the youtubei extractor validate()s the watch URL
+// (queryType YOUTUBE_VIDEO) and stream()s it, exactly like a track
+// that came from a single-video search. No per-video search needed,
+// so a 100+ song playlist queues in one browse call per page.
+const MAX_PLAYLIST_TRACKS = 500;
+let youtubeCookieForPlaylist = '';
+
+function setYoutubeCookie(cookie) {
+    youtubeCookieForPlaylist = (cookie || '').trim();
+}
+
+// Returns the playlist id when the query is a YouTube/YT Music
+// playlist link, else null. A watch link that merely carries a list
+// (watch?v=...&list=PL...) stays a single video; /playlist links and
+// list-only links are playlists.
+function youtubePlaylistId(query) {
+    if (!isUrlQuery(query) || !isYoutubeUrl(query)) return null;
+    try {
+        const url = new URL((query || '').trim());
+        const list = url.searchParams.get('list');
+        if (!list || !/^[A-Za-z0-9_-]+$/.test(list)) return null;
+        const isPlaylistPath = /\/playlist\/?$/.test(url.pathname);
+        const hasVideo = !!url.searchParams.get('v');
+        if (!isPlaylistPath && hasVideo) return null;
+        return list;
+    } catch (e) {
+        return null;
+    }
+}
+
+function runsText(node) {
+    if (!node) return '';
+    if (typeof node.simpleText === 'string') return node.simpleText;
+    if (Array.isArray(node.runs)) return node.runs.map((run) => run.text || '').join('');
+    return '';
+}
+
+function parsePlaylistVideo(renderer) {
+    if (!renderer || !renderer.videoId) return null;
+    const title = runsText(renderer.title).trim();
+    // Deleted/private entries stay in public playlists as placeholders.
+    if (!title || title === '[Deleted video]' || title === '[Private video]') return null;
+    const thumbs = renderer.thumbnail && Array.isArray(renderer.thumbnail.thumbnails)
+        ? renderer.thumbnail.thumbnails : [];
+    return {
+        videoId: renderer.videoId,
+        title,
+        author: runsText(renderer.shortBylineText || renderer.longBylineText).trim(),
+        duration: runsText(renderer.lengthText).trim(),
+        thumbnail: thumbs.length ? thumbs[thumbs.length - 1].url : '',
+    };
+}
+
+// Walk a browse response collecting playlist entries in order plus
+// the next continuation token. Only the playlistVideoListRenderer /
+// appendContinuationItemsAction containers are read, so sidebar /
+// header copies of the same videos are not double-counted.
+function collectPlaylistPage(data) {
+    const videos = [];
+    let continuation = null;
+    const readItems = (items) => {
+        for (const item of items || []) {
+            if (item.playlistVideoRenderer) {
+                const video = parsePlaylistVideo(item.playlistVideoRenderer);
+                if (video) videos.push(video);
+            } else if (item.continuationItemRenderer) {
+                const token = item.continuationItemRenderer.continuationEndpoint
+                    && item.continuationItemRenderer.continuationEndpoint.continuationCommand
+                    && item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+                if (token) continuation = token;
+            }
+        }
+    };
+    const walk = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (node.playlistVideoListRenderer) {
+            readItems(node.playlistVideoListRenderer.contents);
+            return;
+        }
+        if (node.appendContinuationItemsAction) {
+            readItems(node.appendContinuationItemsAction.continuationItems);
+            return;
+        }
+        for (const key of Object.keys(node)) walk(node[key]);
+    };
+    walk(data);
+    return { videos, continuation };
+}
+
+async function innertubeBrowse(body) {
+    const headers = {
+        'content-type': 'application/json',
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    };
+    // Cookie (set from main.js) lets private/liked playlists resolve;
+    // public playlists work without it.
+    if (youtubeCookieForPlaylist) headers.cookie = youtubeCookieForPlaylist;
+    const res = await fetch('https://www.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            context: { client: { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'en', gl: 'US' } },
+            ...body,
+        }),
+    });
+    if (!res.ok) throw new Error(`innertube browse HTTP ${res.status}`);
+    return res.json();
+}
+
+function findYoutubeExtractor(player) {
+    try {
+        for (const ext of player.extractors.store.values()) {
+            const id = String(ext.identifier || '').toLowerCase();
+            if (id.includes('youtube')) return ext;
+        }
+    } catch (e) { /* logging only */ }
+    return null;
+}
+
+async function searchYoutubePlaylist(player, query, playlistId, requestedBy) {
+    const videos = [];
+    let title = 'YouTube Playlist';
+    let thumbnail = '';
+    let continuation = null;
+    let page = 0;
+    do {
+        const data = await innertubeBrowse(
+            page === 0 ? { browseId: `VL${playlistId}` } : { continuation }
+        );
+        if (page === 0) {
+            title = (data.metadata && data.metadata.playlistMetadataRenderer
+                && data.metadata.playlistMetadataRenderer.title)
+                || (data.microformat && data.microformat.microformatDataRenderer
+                    && data.microformat.microformatDataRenderer.title)
+                || title;
+            const thumbs = data.microformat && data.microformat.microformatDataRenderer
+                && data.microformat.microformatDataRenderer.thumbnail
+                && data.microformat.microformatDataRenderer.thumbnail.thumbnails;
+            if (Array.isArray(thumbs) && thumbs.length) thumbnail = thumbs[thumbs.length - 1].url;
+            if (data.error) {
+                console.log(`[music] playlist ${playlistId} error: ${JSON.stringify(data.error).slice(0, 300)}`);
+                return null;
+            }
+        }
+        const collected = collectPlaylistPage(data);
+        videos.push(...collected.videos);
+        continuation = collected.continuation;
+        page += 1;
+        console.log(`[music] playlist ${playlistId} halaman ${page}: +${collected.videos.length} video, total ${videos.length}, continuation=${continuation ? 'ada' : 'habis'}`);
+    } while (continuation && videos.length < MAX_PLAYLIST_TRACKS && page < 10);
+
+    if (!videos.length) return null;
+    const capped = videos.slice(0, MAX_PLAYLIST_TRACKS);
+    const extractor = findYoutubeExtractor(player);
+    const requestedByUser = requestedBy && requestedBy.user ? requestedBy.user : requestedBy;
+    const tracks = capped.map((video) => {
+        const track = new Track(player, {
+            title: video.title,
+            author: video.author || 'Unknown',
+            url: `https://www.youtube.com/watch?v=${video.videoId}`,
+            thumbnail: video.thumbnail || thumbnail,
+            duration: video.duration || '0:00',
+            views: 0,
+            requestedBy: requestedByUser || null,
+            source: 'youtube',
+            queryType: QueryType.YOUTUBE_VIDEO,
+            raw: { source: 'youtube', videoId: video.videoId, playlistId },
+        });
+        if (extractor) track.extractor = extractor;
+        return track;
+    });
+    const playlist = new Playlist(player, {
+        title,
+        description: '',
+        thumbnail,
+        type: 'playlist',
+        source: 'youtube',
+        author: { name: tracks[0] ? tracks[0].author : '', url: '' },
+        id: playlistId,
+        url: `https://www.youtube.com/playlist?list=${playlistId}`,
+        tracks,
+    });
+    for (const track of tracks) track.playlist = playlist;
+    console.log(`[music] playlist "${title}" (${playlistId}): ${tracks.length} track siap di-queue, extractor=${extractor ? extractor.identifier : '?'}`);
+    return new SearchResult(player, {
+        query,
+        queryType: QueryType.YOUTUBE_PLAYLIST,
+        extractor,
+        playlist,
+        tracks,
+        requestedBy: requestedByUser || null,
+    });
+}
+
 async function searchTrack(player, query, requestedBy) {
     let res = null;
+    const playlistId = youtubePlaylistId(query);
+    if (playlistId) {
+        // Playlist YouTube / YT Music: resolve sendiri (extractor
+        // tidak claim URL playlist). Gagal/kosong -> jatuh ke jalur
+        // biasa di bawah supaya log-nya tetap kelihatan.
+        try {
+            res = await searchYoutubePlaylist(player, query, playlistId, requestedBy);
+        } catch (e) {
+            console.log(`[music] playlist ${playlistId} gagal: ${e && e.stack ? e.stack : e}`);
+            res = null;
+        }
+        if (res?.tracks?.length) {
+            console.log(`[music] search "${query}" -> playlist tracks=${res.tracks.length}`);
+            return res;
+        }
+        console.log(`[music] playlist ${playlistId} kosong/gagal, lanjut jalur search biasa`);
+    }
     if (isUrlQuery(query) && isYoutubeUrl(query)) {
         // Link YouTube / YouTube Music (music.youtube.com): resolve
         // langsung lewat extractor youtubei + cookie.
@@ -455,6 +675,8 @@ module.exports = {
     checkSilentFinish,
     destroyQueue,
     searchTrack,
+    setYoutubeCookie,
+    youtubePlaylistId,
     isUrlQuery,
     isYoutubeUrl,
     isSoundCloudPreview,
