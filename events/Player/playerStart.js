@@ -15,15 +15,33 @@ module.exports = (queue, track) => {
   // created early (auto-join in ready.js) ignores nodeOptions from
   // /play, and a stuck-at-0 volume transformer sends silent packets
   // while everything else looks healthy (13 Des 16:03 test).
+  // Separate try/catch per call and log the FULL error: the old
+  // combined handler logged only e.message, which showed up as
+  // "setVolume/setBitrate gagal: undefined" and hid which call (and
+  // what value) actually failed. setVolume returning false is NOT an
+  // error: with skipFFmpeg there is no volume DSP, so it cannot
+  // apply and the raw opus passes through at full volume.
+  const volume = Number(client.config.opt.volume);
   try {
     if (queue.node && typeof queue.node.setVolume === 'function') {
-      queue.node.setVolume(client.config.opt.volume);
-    }
-    if (queue.node && typeof queue.node.setBitrate === 'function') {
-      queue.node.setBitrate('auto');
+      const applied = queue.node.setVolume(Number.isFinite(volume) ? volume : 75);
+      if (!applied) {
+        console.log('[music] setVolume tidak ter-apply (tidak ada volume DSP, skipFFmpeg) — audio lewat apa adanya');
+      }
     }
   } catch (e) {
-    console.error('[music] setVolume/setBitrate gagal:', e && e.message ? e.message : e);
+    console.error('[music] setVolume gagal:', e && e.stack ? e.stack : String(e));
+  }
+  try {
+    const encoder = queue.dispatcher && queue.dispatcher.audioResource
+      ? queue.dispatcher.audioResource.encoder : null;
+    if (queue.node && typeof queue.node.setBitrate === 'function' && encoder) {
+      queue.node.setBitrate('auto');
+    } else {
+      console.log('[music] setBitrate dilewati: encoder belum ada');
+    }
+  } catch (e) {
+    console.error('[music] setBitrate gagal:', e && e.stack ? e.stack : String(e));
   }
   console.log(`[music] playerStart: ${track ? track.title : 'unknown track'} volume=${queue.node ? queue.node.volume : '?'} paused=${queue.node ? queue.node.paused : '?'}`);
   if (!client.config.app.loopMessage && queue.repeatMode !== 0) return;
