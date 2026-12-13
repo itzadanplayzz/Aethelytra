@@ -49,8 +49,12 @@ module.exports = {
             // Existing queue: nodeOptions.metadata was ignored by
             // nodes.create(), so set it explicitly.
             guard.ensureMetadata(queue, inter.channel);
-            console.log(`[music] /play queued: ${track.title} source=${track.source || '?'} extractor=${track.extractor && track.extractor.identifier ? track.extractor.identifier : '?'} url=${track.url || '?'}`);
-            defaultEmbed.setAuthor({ name: await Translate(`Loading <${track.title}> to the queue... <✅>`) });
+            console.log(`[music] /play queued: ${track.title} source=${track.source || '?'} extractor=${track.extractor && track.extractor.identifier ? track.extractor.identifier : '?'} url=${track.url || '?'}${res.playlist ? ` playlist="${res.playlist.title}" tracks=${res.tracks.length}` : ''}`);
+            if (res.playlist) {
+                defaultEmbed.setAuthor({ name: await Translate(`Loading playlist <${res.playlist.title}> (${res.tracks.length} songs) to the queue... <✅>`) });
+            } else {
+                defaultEmbed.setAuthor({ name: await Translate(`Loading <${track.title}> to the queue... <✅>`) });
+            }
             await inter.editReply({ embeds: [defaultEmbed] });
         } catch (error) {
             console.log(`Play error: ${error}`);

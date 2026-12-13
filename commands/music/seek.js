@@ -1,4 +1,6 @@
-const ms = require('ms');
+// See ping.js: newer ms canary exports an object, not a function.
+const msModule = require('ms');
+const ms = typeof msModule === 'function' ? msModule : (msModule.default || msModule.ms);
 const { ApplicationCommandOptionType, EmbedBuilder } = require('discord.js');
 const { useQueue } = require('discord-player');
 const { Translate } = require('../../process_tools');
