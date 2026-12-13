@@ -1,4 +1,8 @@
-const ms = require('ms');
+// ms ^3.0.0-canary.1 resolves to a newer canary whose CommonJS export
+// is an object ({ default, ms, parse, ... }), not a function, so
+// require('ms')() threw "ms is not a function" on the panel.
+const msModule = require('ms');
+const ms = typeof msModule === 'function' ? msModule : (msModule.default || msModule.ms);
 const { Translate } = require('../../process_tools');
 
 module.exports = {
