@@ -4,11 +4,12 @@ const guard = require("../../playbackGuard");
 
 module.exports = (queue, track) => {
   guard.ensureMetadata(queue);
-  // A track actually started: reset the consecutive-failure counter so
-  // scattered failures across a long playlist never trip the breaker,
-  // and remember the start so playerFinish can tell a real end from a
-  // silent extraction failure (finish without start).
-  guard.noteSuccess(queue && queue.guild ? queue.guild.id : null);
+  // Remember the start so playerFinish can tell a real end from a
+  // silent extraction failure. Do NOT reset the consecutive-failure
+  // counter here: a silent SoundCloud preview also "starts", and
+  // resetting on start kept the counter stuck at 1 so the breaker
+  // never tripped. The counter resets in checkSilentFinish() only
+  // after a track genuinely played.
   guard.noteTrackStarted(queue, track);
   console.log(`[music] playerStart: ${track ? track.title : 'unknown track'}`);
   if (!client.config.app.loopMessage && queue.repeatMode !== 0) return;
