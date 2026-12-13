@@ -11,7 +11,21 @@ module.exports = (queue, track) => {
   // never tripped. The counter resets in checkSilentFinish() only
   // after a track genuinely played.
   guard.noteTrackStarted(queue, track);
-  console.log(`[music] playerStart: ${track ? track.title : 'unknown track'}`);
+  // Explicitly (re)apply volume + bitrate on every track start: a queue
+  // created early (auto-join in ready.js) ignores nodeOptions from
+  // /play, and a stuck-at-0 volume transformer sends silent packets
+  // while everything else looks healthy (13 Des 16:03 test).
+  try {
+    if (queue.node && typeof queue.node.setVolume === 'function') {
+      queue.node.setVolume(client.config.opt.volume);
+    }
+    if (queue.node && typeof queue.node.setBitrate === 'function') {
+      queue.node.setBitrate('auto');
+    }
+  } catch (e) {
+    console.error('[music] setVolume/setBitrate gagal:', e && e.message ? e.message : e);
+  }
+  console.log(`[music] playerStart: ${track ? track.title : 'unknown track'} volume=${queue.node ? queue.node.volume : '?'} paused=${queue.node ? queue.node.paused : '?'}`);
   if (!client.config.app.loopMessage && queue.repeatMode !== 0) return;
 
   let EmojiState = client.config.app.enableEmojis;
