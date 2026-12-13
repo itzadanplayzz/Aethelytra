@@ -290,61 +290,62 @@ function dropPreviews(res, query, engineLabel) {
     return dropped;
 }
 
-// Explicit fallback chain when SoundCloud has nothing playable (e.g.
-// every result is a Go+ preview). QueryType.AUTO is NOT used here: it
-// can resolve straight back to the same source. YouTube runs with the
-// login cookie registered in main.js; Spotify/Apple Music bridge to a
-// playable source. Returns the first result with playable tracks, or
-// null when every source is empty/failing.
-const FALLBACK_ENGINES = [
-    QueryType.YOUTUBE_SEARCH,
-    QueryType.SPOTIFY_SEARCH,
-    QueryType.APPLE_MUSIC_SEARCH,
-];
-
-async function searchFallback(player, query, requestedBy) {
-    for (const engine of FALLBACK_ENGINES) {
-        let res = null;
-        try {
-            res = await player.search(query, { requestedBy, searchEngine: engine });
-        } catch (e) {
-            console.log(`[music] fallback ${engine} "${query}" gagal: ${e && e.message ? e.message : e}`);
-            continue;
-        }
-        dropPreviews(res, query, engine);
-        const count = res?.tracks?.length || 0;
-        console.log(`[music] fallback ${engine} "${query}" -> tracks=${count} source=${res?.tracks?.[0]?.source || '?'}`);
-        if (count > 0) return res;
+// Keputusan Raden 2026-12-13 14:40 WIB: sumber fokus YouTube /
+// YouTube Music saja. SoundCloud-first dimatikan, tidak ada fallback
+// Spotify/Apple Music lagi. Pencarian teks selalu YOUTUBE_SEARCH
+// (extractor youtubei di main.js jalan dengan cookie login, dan juga
+// menangani link music.youtube.com). Link YouTube/YT Music diteruskan
+// apa adanya; link sumber lain hanya dibaca metadata-nya (author +
+// title) lalu dicari di YouTube, supaya yang benar-benar diputar tetap
+// dari YouTube. Kalau metadata tidak ketemu, hasilnya kosong — track
+// non-YouTube tidak pernah di-queue.
+function isYoutubeUrl(query) {
+    try {
+        const host = new URL((query || '').trim()).hostname.toLowerCase();
+        return host === 'youtu.be' || host.endsWith('.youtu.be')
+            || host === 'youtube.com' || host.endsWith('.youtube.com')
+            || host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com');
+    } catch (e) {
+        return false;
     }
-    return null;
+}
+
+async function searchYoutube(player, query, requestedBy) {
+    let res = null;
+    try {
+        res = await player.search(query, { requestedBy, searchEngine: QueryType.YOUTUBE_SEARCH });
+    } catch (e) {
+        console.log(`[music] search YouTube "${query}" gagal: ${e && e.message ? e.message : e}`);
+        return null;
+    }
+    dropPreviews(res, query, QueryType.YOUTUBE_SEARCH);
+    console.log(`[music] search YouTube "${query}" -> tracks=${res?.tracks?.length || 0} source=${res?.tracks?.[0]?.source || '?'}`);
+    return res;
 }
 
 async function searchTrack(player, query, requestedBy) {
     let res = null;
-    if (isUrlQuery(query)) {
+    if (isUrlQuery(query) && isYoutubeUrl(query)) {
+        // Link YouTube / YouTube Music (music.youtube.com): resolve
+        // langsung lewat extractor youtubei + cookie.
         res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO }).catch(() => null);
-        const firstDropped = res?.tracks?.find((track) => isSoundCloudPreview(track));
         dropPreviews(res, query, QueryType.AUTO);
-        if (!res?.tracks?.length && firstDropped) {
-            // Direct link to a preview-only track: search the same song
-            // on another source instead of queueing 30s of silence.
-            const fallbackQuery = [firstDropped.author, firstDropped.title].filter(Boolean).join(' ').trim();
-            if (fallbackQuery) {
-                console.log(`[music] link preview-only, fallback cari "${fallbackQuery}" di sumber lain`);
-                res = (await searchFallback(player, fallbackQuery, requestedBy)) || res;
-            }
+    } else if (isUrlQuery(query)) {
+        // Link non-YouTube: ambil author+title saja, putar versi
+        // YouTube-nya. Tanpa metadata, kosongkan hasil.
+        const meta = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO }).catch(() => null);
+        const first = meta?.tracks?.[0];
+        const ytQuery = first ? [first.author, first.title].filter(Boolean).join(' ').trim() : '';
+        if (ytQuery) {
+            console.log(`[music] link non-YouTube, cari di YouTube: "${ytQuery}"`);
+            res = await searchYoutube(player, ytQuery, requestedBy);
+        }
+        if (!res?.tracks?.length) {
+            res = meta;
+            if (res) applyTracks(res, []); // jangan queue sumber non-YouTube
         }
     } else {
-        res = await player.search(query, { requestedBy, searchEngine: QueryType.SOUNDCLOUD_SEARCH }).catch(() => null);
-        dropPreviews(res, query, QueryType.SOUNDCLOUD_SEARCH);
-        if (!res?.tracks?.length) {
-            // SoundCloud empty or ALL results preview-only: really move
-            // to another source (YouTube with cookie, then Spotify,
-            // then Apple Music).
-            const fallback = await searchFallback(player, query, requestedBy);
-            if (fallback) res = fallback;
-            else if (res) applyTracks(res, []); // never hand back previews
-        }
+        res = await searchYoutube(player, query, requestedBy);
     }
 
     const firstTrack = res?.tracks?.[0];
@@ -368,5 +369,6 @@ module.exports = {
     destroyQueue,
     searchTrack,
     isUrlQuery,
+    isYoutubeUrl,
     isSoundCloudPreview,
 };
