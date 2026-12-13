@@ -366,9 +366,83 @@ async function searchTrack(player, query, requestedBy) {
     return res;
 }
 
+// --- Voice connection readiness -------------------------------------
+// 13 Des 16:54 test (851840f): track queued, then player error
+// "AbortError: operation aborted" with NO playerStart, bot showing
+// the exclamation mark in VC, 0 bytes sent. That AbortError is
+// discord-voip's entersState(connection, Ready, connectionTimeout)
+// timing out inside playStream(): the voice connection was stuck
+// signalling/connecting (never Ready), so playback aborted before
+// it could start. discord-player reuses an existing non-destroyed
+// connection as-is, so a stuck connection stays stuck forever.
+// Fix: before a track starts (willPlayTrack), verify Ready; if the
+// connection is stuck non-Ready, destroy it and rejoin fresh, then
+// wait for Ready again. All state transitions are logged so the
+// next failure shows exactly where the handshake stops.
+function voiceStateOf(queue) {
+    const conn = queue && queue.connection;
+    return (conn && conn.state && conn.state.status) || null;
+}
+
+async function waitVoiceReady(queue, timeoutMs, label) {
+    const deadline = Date.now() + timeoutMs;
+    let last = voiceStateOf(queue);
+    console.log(`[music] voice ${label}: state=${last || 'none'}, tunggu ready maks ${timeoutMs}ms`);
+    while (Date.now() < deadline) {
+        const state = voiceStateOf(queue);
+        if (state !== last) {
+            console.log(`[music] voice ${label}: state ${last || 'none'} -> ${state || 'none'}`);
+            last = state;
+        }
+        if (state === 'ready') return true;
+        if (!state || state === 'destroyed') return false;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    console.warn(`[music] voice ${label}: timeout, state terakhir=${voiceStateOf(queue) || 'none'}`);
+    return voiceStateOf(queue) === 'ready';
+}
+
+async function ensureVoiceReady(queue, channel) {
+    if (!queue) return false;
+    try {
+        if (voiceStateOf(queue) === 'ready') return true;
+        // Capture the channel BEFORE destroying anything:
+        // queue.channel reads through the dispatcher, which is
+        // nulled when the dispatcher is destroyed.
+        const targetChannel = channel || queue.channel || null;
+        if (queue.connection) {
+            // Give an in-progress handshake a short chance first.
+            if (await waitVoiceReady(queue, 10000, 'awal')) return true;
+            console.warn(`[music] voice stuck di state=${voiceStateOf(queue) || 'none'}, destroy + rejoin fresh`);
+            try {
+                if (queue.dispatcher && typeof queue.dispatcher.destroy === 'function') queue.dispatcher.destroy();
+                else if (queue.connection && typeof queue.connection.destroy === 'function') queue.connection.destroy();
+            } catch (e) {
+                console.error('[music] destroy voice connection gagal:', e && e.message ? e.message : e);
+            }
+            // Let the destroyed state settle before rejoining, or
+            // joinVoiceChannel may hand back the dying connection.
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        if (!targetChannel) {
+            console.warn('[music] voice: tidak ada channel buat rejoin, lewati ensureVoiceReady');
+            return false;
+        }
+        await queue.connect(targetChannel);
+        const ok = await waitVoiceReady(queue, 30000, 'rejoin');
+        console.log(`[music] voice rejoin ${ok ? 'ready' : 'BELUM ready'} (state=${voiceStateOf(queue) || 'none'})`);
+        return ok;
+    } catch (e) {
+        console.error('[music] ensureVoiceReady gagal:', e && e.stack ? e.stack : e);
+        return voiceStateOf(queue) === 'ready';
+    }
+}
+
 module.exports = {
     MAX_CONSECUTIVE_FAILURES,
     ensureMetadata,
+    ensureVoiceReady,
+    voiceStateOf,
     trackKey,
     beginPlayback,
     markStopped,

@@ -36,11 +36,19 @@ module.exports = {
         leaveOnEndCooldown: 30000,
         discordPlayer: {
             // v7 options (ytdlOptions was v6 legacy and is ignored).
-            // Never skip ffmpeg: demuxed opus straight from YouTube can
-            // reach clients as silence; always transcode via ffmpeg.
-            skipFFmpeg: false,
-            connectionTimeout: 30000,
-            bufferingTimeout: 3000
+            // skipFFmpeg MUST stay true on Altare: forcing an ffmpeg
+            // transcode (851840f, 13 Des) regressed playback to
+            // AbortError before playerStart with 0 bytes sent, while
+            // demuxed opus reached playerStart and sent packets.
+            // The silent-audio fix that never got to run is the
+            // explicit setVolume/setBitrate in playerStart.js.
+            skipFFmpeg: true,
+            // Voice handshake on the free tier can be slow; the old
+            // 30s entersState(Ready) wait is what threw AbortError.
+            // ensureVoiceReady() in playbackGuard.js additionally
+            // destroys + rejoins a connection stuck non-Ready.
+            connectionTimeout: 120000,
+            probeTimeout: 30000
         }
     }
 };

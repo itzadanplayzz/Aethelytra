@@ -27,6 +27,18 @@ client.config = require('./config');
 
 let ffmpegPath = null;
 try { ffmpegPath = require('ffmpeg-static'); } catch (e) { /* fall back to system ffmpeg */ }
+// require('ffmpeg-static') only returns a path string; on the panel
+// the binary may be missing/non-executable after a reinstall, and
+// passing a dead path breaks every stream silently. Verify it is
+// executable, otherwise fall back to a system ffmpeg.
+if (ffmpegPath) {
+    try {
+        require('fs').accessSync(ffmpegPath, require('fs').constants.X_OK);
+    } catch (e) {
+        console.warn(`[music] ffmpeg-static tidak executable (${ffmpegPath}), pakai ffmpeg sistem`);
+        ffmpegPath = null;
+    }
+}
 const player = new Player(client, {
     ...client.config.opt.discordPlayer,
     ...(ffmpegPath ? { ffmpegPath } : {}),
@@ -213,6 +225,21 @@ const playbackGuard = require('./playbackGuard');
 player.events.on('queueCreate', (queue) => {
     playbackGuard.ensureMetadata(queue);
     console.log('[music] queueCreate guild:', queue && queue.guild ? queue.guild.id : '?', 'metadata channel:', !!(queue && queue.metadata && queue.metadata.channel));
+});
+
+// Log every voice connection state transition. The 13 Des AbortError
+// was a connection stuck non-Ready; without these logs the panel log
+// cannot show where the handshake stops (signalling/connecting/ready).
+player.events.on('connection', (queue) => {
+    const conn = queue && queue.connection;
+    console.log('[music] voice connection event, state:', playbackGuard.voiceStateOf(queue) || 'none', 'channel:', queue && queue.channel ? queue.channel.name : '?');
+    if (conn && typeof conn.on === 'function' && !conn.__musicStateLogged) {
+        conn.__musicStateLogged = true;
+        conn.on('stateChange', (oldState, newState) => {
+            console.log(`[music] voice state ${oldState && oldState.status} -> ${newState && newState.status}`);
+        });
+        conn.on('error', (e) => console.error('[music] voice connection error:', e && e.stack ? e.stack : e));
+    }
 });
 
 // Log full error stacks so stream/extractor failures are diagnosable from host logs.
