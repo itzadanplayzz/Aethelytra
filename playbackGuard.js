@@ -292,7 +292,7 @@ function dropPreviews(res, query, engineLabel) {
 
 // Keputusan Raden 2026-12-13 14:40 WIB: sumber fokus YouTube /
 // YouTube Music saja. SoundCloud-first dimatikan, tidak ada fallback
-// Spotify/Apple Music lagi. Pencarian teks selalu YOUTUBE_SEARCH
+// Spotify/Apple Music lagi. Pencarian teks selalu AUTO_SEARCH (validate youtubei menolak YOUTUBE_SEARCH)
 // (extractor youtubei di main.js jalan dengan cookie login, dan juga
 // menangani link music.youtube.com). Link YouTube/YT Music diteruskan
 // apa adanya; link sumber lain hanya dibaca metadata-nya (author +
@@ -311,15 +311,28 @@ function isYoutubeUrl(query) {
 }
 
 async function searchYoutube(player, query, requestedBy) {
+    // PENTING: extractor discord-player-youtubei validate()-nya untuk
+    // query teks hanya menerima AUTO / AUTO_SEARCH / ARBITRARY, BUKAN
+    // YOUTUBE_SEARCH. Pakai YOUTUBE_SEARCH = tidak ada extractor yang
+    // cocok = hasil selalu 0 track tanpa error (kejadian 13 Des 15:35).
+    // Extractor YouTube didaftarkan pertama di main.js, jadi AUTO_SEARCH
+    // kena dia duluan; hasil non-YouTube tetap dibuang di bawah.
     let res = null;
     try {
-        res = await player.search(query, { requestedBy, searchEngine: QueryType.YOUTUBE_SEARCH });
+        res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO_SEARCH });
     } catch (e) {
         console.log(`[music] search YouTube "${query}" gagal: ${e && e.message ? e.message : e}`);
         return null;
     }
-    dropPreviews(res, query, QueryType.YOUTUBE_SEARCH);
-    console.log(`[music] search YouTube "${query}" -> tracks=${res?.tracks?.length || 0} source=${res?.tracks?.[0]?.source || '?'}`);
+    if (res?.tracks?.length) {
+        const ytOnly = res.tracks.filter((track) => !track.source || track.source === 'youtube');
+        if (ytOnly.length < res.tracks.length) {
+            console.log(`[music] search "${query}": ${res.tracks.length - ytOnly.length} track non-YouTube dibuang, sisa ${ytOnly.length}`);
+            applyTracks(res, ytOnly);
+        }
+    }
+    dropPreviews(res, query, QueryType.AUTO_SEARCH);
+    console.log(`[music] search YouTube "${query}" -> tracks=${res?.tracks?.length || 0} source=${res?.tracks?.[0]?.source || '?'} extractor=${res?.tracks?.[0]?.extractor?.identifier || '?'}`);
     return res;
 }
 

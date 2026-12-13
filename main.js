@@ -158,7 +158,16 @@ const youtubeOptions = {
     }
 };
 if (youtubeCookie) youtubeOptions.cookie = youtubeCookie;
-player.extractors.register(YoutubeExtractor, youtubeOptions);
+// Registration is async (YouTube extractor creates its Innertube client
+// in activate()). It MUST be awaited before login/search, otherwise
+// early searches can hit a half-registered extractor and return empty.
+// YouTube is registered FIRST so AUTO_SEARCH text queries hit it before
+// SoundCloud/Spotify/etc. (its validate() only accepts AUTO/AUTO_SEARCH
+// for text, not YOUTUBE_SEARCH).
+const extractorsReady = (async () => {
+    await player.extractors.register(YoutubeExtractor, youtubeOptions);
+    console.log('[music] extractor YouTube terdaftar.');
+})();
 
 // SoundCloud is registered explicitly so an optional client id / OAuth
 // token can be supplied via env (SOUNDCLOUD_CLIENT_ID /
@@ -168,17 +177,20 @@ player.extractors.register(YoutubeExtractor, youtubeOptions);
 const soundCloudOptions = {};
 if (process.env.SOUNDCLOUD_CLIENT_ID) soundCloudOptions.clientId = process.env.SOUNDCLOUD_CLIENT_ID;
 if (process.env.SOUNDCLOUD_OAUTH_TOKEN) soundCloudOptions.oauthToken = process.env.SOUNDCLOUD_OAUTH_TOKEN;
-player.extractors.register(SoundCloudExtractor, soundCloudOptions);
-console.log(`[music] extractor SoundCloud terdaftar (clientId env: ${soundCloudOptions.clientId ? 'ada' : 'tidak ada, auto'}, oauth env: ${soundCloudOptions.oauthToken ? 'ada' : 'tidak ada'}).`);
-
-// Spotify, Apple Music, Vimeo, Reverbnation, Attachment (SoundCloud
-// already registered above, exclude it to avoid a duplicate).
-// Spotify/Apple Music tracks bridge to a playable source automatically.
-const otherExtractors = DefaultExtractors.filter((Extractor) => Extractor !== SoundCloudExtractor);
-player.extractors.loadMulti(otherExtractors).then(() => {
-    console.log('[music] extractor bawaan terdaftar: Spotify, Apple Music, Vimeo, dll.');
+const allExtractorsReady = extractorsReady.then(async () => {
+    await player.extractors.register(SoundCloudExtractor, soundCloudOptions);
+    console.log(`[music] extractor SoundCloud terdaftar (clientId env: ${soundCloudOptions.clientId ? 'ada' : 'tidak ada, auto'}, oauth env: ${soundCloudOptions.oauthToken ? 'ada' : 'tidak ada'}).`);
+    // Spotify, Apple Music, Vimeo, Reverbnation, Attachment (SoundCloud
+    // already registered above, exclude it to avoid a duplicate).
+    const otherExtractors = DefaultExtractors.filter((Extractor) => Extractor !== SoundCloudExtractor);
+    await player.extractors.loadMulti(otherExtractors);
+    const ids = [];
+    try {
+        for (const ext of player.extractors.store.values()) ids.push(ext.identifier || ext.constructor.name);
+    } catch (e) { /* logging only */ }
+    console.log(`[music] semua extractor terdaftar (${ids.length}): ${ids.join(', ')}`);
 }).catch((err) => {
-    console.error('[music] gagal daftar extractor bawaan:', err && err.stack ? err.stack : err);
+    console.error('[music] gagal daftar extractor:', err && err.stack ? err.stack : err);
 });
 
 // Guarantee every queue has metadata from birth. nodes.create() returns
@@ -205,7 +217,8 @@ console.clear();
 // loader.js exports a function (panel structure); call it with the client.
 require('./loader')(client);
 
-client.login(client.config.app.token).catch(async (e) => {
+// Login only after every extractor finished registering/activating.
+allExtractorsReady.then(() => client.login(client.config.app.token)).catch(async (e) => {
     if (e.message === 'An invalid token was provided.') {
         require('./process_tools').throwConfigError('app', 'token', '\n\t   ❌ Invalid Token Provided! ❌ \n\tChange the token in the config file\n');
     } else {
