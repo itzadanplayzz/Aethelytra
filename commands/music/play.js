@@ -1,4 +1,4 @@
-const { QueryType, useMainPlayer } = require('discord-player');
+const { useMainPlayer } = require('discord-player');
 const { ApplicationCommandOptionType, EmbedBuilder } = require('discord.js');
 const { Translate } = require('../../process_tools');
 const guard = require('../../playbackGuard');
@@ -20,10 +20,7 @@ module.exports = {
         const player = useMainPlayer();
 
         const song = inter.options.getString('song');
-        const res = await player.search(song, {
-            requestedBy: inter.member,
-            searchEngine: QueryType.AUTO
-        });
+        const res = await guard.searchTrack(player, song, inter.member);
 
         let defaultEmbed = new EmbedBuilder().setColor('#2f3136');
 
@@ -35,7 +32,8 @@ module.exports = {
         try {
             // Explicit new playback: clear any previous /stop or breaker trip.
             guard.beginPlayback(inter.guild.id);
-            const { track, queue } = await player.play(inter.member.voice.channel, song, {
+            const playTarget = res.playlist || res.tracks[0];
+            const { track, queue } = await player.play(inter.member.voice.channel, playTarget, {
                 nodeOptions: {
                     metadata: {
                         channel: inter.channel

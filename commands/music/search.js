@@ -1,5 +1,5 @@
 const { ApplicationCommandOptionType, EmbedBuilder } = require('discord.js');
-const { QueryType, useMainPlayer } = require('discord-player');
+const { useMainPlayer } = require('discord-player');
 const { Translate } = require('../../process_tools');
 const guard = require('../../playbackGuard');
 
@@ -20,10 +20,7 @@ module.exports = {
         const player = useMainPlayer();
         const song = inter.options.getString('song');
 
-        const res = await player.search(song, {
-            requestedBy: inter.member,
-            searchEngine: QueryType.AUTO
-        });
+        const res = await guard.searchTrack(player, song, inter.member);
 
         if (!res?.tracks.length) return inter.editReply({ content: await Translate(`No results found <${inter.member}>... try again ? <❌>`) });
 

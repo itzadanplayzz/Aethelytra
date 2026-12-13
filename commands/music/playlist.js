@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { QueryType, useMainPlayer, useQueue } = require('discord-player');
+const { useMainPlayer, useQueue } = require('discord-player');
 const { ApplicationCommandOptionType, EmbedBuilder } = require('discord.js');
 const { Translate } = require('../../process_tools');
 const guard = require('../../playbackGuard');
@@ -89,18 +89,7 @@ module.exports = {
             const title = lines[i];
 
             try {
-                // SoundCloud first (YouTube stream extraction is unreliable
-                // without a cookie), fall back to AUTO (YouTube etc.).
-                let res = await player.search(title, {
-                    requestedBy: inter.member,
-                    searchEngine: QueryType.SOUNDCLOUD_SEARCH
-                }).catch(() => null);
-                if (!res?.tracks?.length) {
-                    res = await player.search(title, {
-                        requestedBy: inter.member,
-                        searchEngine: QueryType.AUTO
-                    });
-                }
+                const res = await guard.searchTrack(player, title, inter.member);
 
                 const track = res?.tracks?.[0];
                 if (!track) {
