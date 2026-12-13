@@ -24,8 +24,10 @@ const { QueryType } = require('discord-player');
 const MAX_CONSECUTIVE_FAILURES = 5;
 const DEDUPE_WINDOW_MS = 10000;
 // A started track that ends faster than this (while being much longer)
-// never really played: the stream was empty/blocked.
-const SILENT_FINISH_MAX_ELAPSED_MS = 4000;
+// never really played: the stream was empty/blocked, or it was a
+// SoundCloud Go+ preview snippet (30s of silence/preview, then finish).
+// 35s covers the 30s preview; genuine songs are far longer.
+const SILENT_FINISH_MAX_ELAPSED_MS = 35000;
 // Tracks genuinely shorter than this may legitimately finish fast.
 const SILENT_FINISH_MIN_DURATION_MS = 15000;
 
@@ -173,13 +175,27 @@ function checkSilentFinish(queue, track) {
     }
 
     const durationMs = Number(track.durationMS) || 0;
-    if (durationMs > 0 && durationMs < SILENT_FINISH_MIN_DURATION_MS) {
+    const preview = isSoundCloudPreview(track);
+    if (!preview && durationMs > 0 && durationMs < SILENT_FINISH_MIN_DURATION_MS) {
         return { ...none, elapsedMs };
     }
 
     if (!started) return { silent: true, reason: 'no-playerStart', elapsedMs: null };
-    if (elapsedMs !== null && elapsedMs < SILENT_FINISH_MAX_ELAPSED_MS) {
+    if (preview) {
+        return { silent: true, reason: 'soundcloud-preview', elapsedMs };
+    }
+    // Ended well before the track's own duration: silent/blocked stream.
+    // A track that played to (near) its end is a real success and only
+    // then resets the consecutive-failure counter. Resetting on
+    // playerStart (the old behaviour) made the counter stick at 1:
+    // every silent 30s preview "started", reset the count, finished,
+    // and the breaker never tripped.
+    const playedToEnd = durationMs > 0 && elapsedMs !== null && elapsedMs >= durationMs - 10000;
+    if (elapsedMs !== null && elapsedMs < SILENT_FINISH_MAX_ELAPSED_MS && !playedToEnd) {
         return { silent: true, reason: 'ended-too-fast', elapsedMs };
+    }
+    if (playedToEnd || (elapsedMs !== null && elapsedMs >= SILENT_FINISH_MAX_ELAPSED_MS)) {
+        noteSuccess(guildIdOf(queue));
     }
     return { ...none, elapsedMs };
 }
@@ -231,14 +247,37 @@ function isUrlQuery(query) {
     return /^https?:\/\//i.test((query || '').trim());
 }
 
+// SoundCloud Go+ / rights-restricted tracks only stream a 30s preview
+// (often silent in a bot). Their metadata says so: policy is not ALLOW,
+// or duration is exactly 30s while full_duration is longer. Such tracks
+// must never be queued; fall back to another source instead.
+function isSoundCloudPreview(track) {
+    if (!track) return false;
+    const meta = track.metadata || track.raw || {};
+    if (typeof meta.policy === 'string' && meta.policy.toUpperCase() !== 'ALLOW') return true;
+    const duration = Number(meta.duration) || Number(track.durationMS) || 0;
+    const fullDuration = Number(meta.full_duration) || 0;
+    return duration === 30000 && fullDuration > 30000;
+}
+
 async function searchTrack(player, query, requestedBy) {
     let res;
     if (isUrlQuery(query)) {
         res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO });
     } else {
         res = await player.search(query, { requestedBy, searchEngine: QueryType.SOUNDCLOUD_SEARCH }).catch(() => null);
+        if (res?.tracks?.length) {
+            const playable = res.tracks.filter((track) => !isSoundCloudPreview(track));
+            if (playable.length < res.tracks.length) {
+                console.log(`[music] search "${query}": ${res.tracks.length - playable.length} track SoundCloud preview-only dibuang, sisa ${playable.length}`);
+            }
+            res.tracks = playable;
+        }
         if (!res?.tracks?.length) {
             res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO });
+            if (res?.tracks?.length) {
+                res.tracks = res.tracks.filter((track) => !isSoundCloudPreview(track));
+            }
         }
     }
 
@@ -263,4 +302,5 @@ module.exports = {
     destroyQueue,
     searchTrack,
     isUrlQuery,
+    isSoundCloudPreview,
 };

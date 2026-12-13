@@ -10,7 +10,7 @@ const YoutubeExtractor = youtubei.YoutubeExtractor || youtubei.YoutubeiExtractor
 if (!YoutubeExtractor) {
     throw new Error('discord-player-youtubei: YoutubeExtractor/YoutubeiExtractor export not found');
 }
-const { DefaultExtractors } = require('@discord-player/extractor');
+const { DefaultExtractors, SoundCloudExtractor } = require('@discord-player/extractor');
 
 global.client = new Client({
     intents: [
@@ -160,10 +160,23 @@ const youtubeOptions = {
 if (youtubeCookie) youtubeOptions.cookie = youtubeCookie;
 player.extractors.register(YoutubeExtractor, youtubeOptions);
 
-// SoundCloud, Spotify, Apple Music, Vimeo, Reverbnation, Attachment.
+// SoundCloud is registered explicitly so an optional client id / OAuth
+// token can be supplied via env (SOUNDCLOUD_CLIENT_ID /
+// SOUNDCLOUD_OAUTH_TOKEN) without code changes. Without them the
+// extractor auto-fetches a client id. Preview-only (Go+) tracks are
+// filtered out at search time in playbackGuard.searchTrack().
+const soundCloudOptions = {};
+if (process.env.SOUNDCLOUD_CLIENT_ID) soundCloudOptions.clientId = process.env.SOUNDCLOUD_CLIENT_ID;
+if (process.env.SOUNDCLOUD_OAUTH_TOKEN) soundCloudOptions.oauthToken = process.env.SOUNDCLOUD_OAUTH_TOKEN;
+player.extractors.register(SoundCloudExtractor, soundCloudOptions);
+console.log(`[music] extractor SoundCloud terdaftar (clientId env: ${soundCloudOptions.clientId ? 'ada' : 'tidak ada, auto'}, oauth env: ${soundCloudOptions.oauthToken ? 'ada' : 'tidak ada'}).`);
+
+// Spotify, Apple Music, Vimeo, Reverbnation, Attachment (SoundCloud
+// already registered above, exclude it to avoid a duplicate).
 // Spotify/Apple Music tracks bridge to a playable source automatically.
-player.extractors.loadMulti(DefaultExtractors).then(() => {
-    console.log('[music] extractor bawaan terdaftar: SoundCloud, Spotify, Apple Music, Vimeo, dll.');
+const otherExtractors = DefaultExtractors.filter((Extractor) => Extractor !== SoundCloudExtractor);
+player.extractors.loadMulti(otherExtractors).then(() => {
+    console.log('[music] extractor bawaan terdaftar: Spotify, Apple Music, Vimeo, dll.');
 }).catch((err) => {
     console.error('[music] gagal daftar extractor bawaan:', err && err.stack ? err.stack : err);
 });
