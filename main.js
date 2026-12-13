@@ -28,43 +28,137 @@ client.config = require('./config');
 const player = new Player(client, client.config.opt.discordPlayer);
 
 // YouTube cookie sources, in order:
-// 1. YOUTUBE_COOKIE env (raw cookie string)
+// 1. YOUTUBE_COOKIE env (raw cookie string or Netscape format)
 // 2. cookies.txt file (Netscape format, e.g. exported from a logged-in
 //    browser; path overridable via YOUTUBE_COOKIE_FILE, default ./cookies.txt)
-function loadYoutubeCookie() {
-    const fromEnv = (process.env.YOUTUBE_COOKIE || '').trim();
-    if (fromEnv) return { cookie: fromEnv, source: 'env YOUTUBE_COOKIE' };
-    const fs = require('fs');
-    const path = require('path');
-    const file = process.env.YOUTUBE_COOKIE_FILE || path.join(__dirname, 'cookies.txt');
-    try {
-        if (!fs.existsSync(file)) return { cookie: '', source: '' };
-        const pairs = [];
-        for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) continue;
-            const parts = trimmed.split('\t');
-            if (parts.length >= 7) {
-                // Netscape: domain, flag, path, secure, expiry, name, value
-                pairs.push(`${parts[5]}=${parts.slice(6).join('\t')}`);
-            } else if (trimmed.includes('=')) {
-                pairs.push(trimmed.replace(/;$/, ''));
+function parseNetscapeCookies(text) {
+    const cookieMap = new Map(); // name -> { value, domain }
+
+    for (const rawLine of (text || '').split(/\r?\n/)) {
+        let line = rawLine.trim();
+        if (line.startsWith('#HttpOnly_')) {
+            line = line.slice('#HttpOnly_'.length).trim();
+        }
+        if (!line || line.startsWith('#')) continue;
+
+        const parts = line.split('\t');
+        if (parts.length >= 7) {
+            // Netscape: domain, flag, path, secure, expiry, name, value
+            const rawDomain = parts[0].trim();
+            const cleanDomain = rawDomain.replace(/^\./, '').toLowerCase();
+            const isYoutubeDomain = cleanDomain === 'youtube.com' || cleanDomain.endsWith('.youtube.com');
+            const isGoogleDomain = cleanDomain === 'google.com' || cleanDomain.endsWith('.google.com');
+            if (!isYoutubeDomain && !isGoogleDomain) {
+                continue;
+            }
+
+            const expiry = Number(parts[4]);
+            if (expiry > 0 && expiry * 1000 < Date.now()) {
+                continue;
+            }
+
+            const name = parts[5].trim();
+            const value = parts.slice(6).join('\t').trim();
+            if (!name) continue;
+
+            const isYt = isYoutubeDomain;
+            const existing = cookieMap.get(name);
+            if (!existing || (!existing.isYt && isYt)) {
+                cookieMap.set(name, { value, isYt });
+            }
+        } else if (line.includes('=')) {
+            const clean = line.replace(/;$/, '').trim();
+            const eqIdx = clean.indexOf('=');
+            if (eqIdx > 0) {
+                const name = clean.slice(0, eqIdx).trim();
+                const value = clean.slice(eqIdx + 1).trim();
+                if (name && !cookieMap.has(name)) {
+                    cookieMap.set(name, { value, isYt: false });
+                }
             }
         }
-        if (pairs.length) return { cookie: pairs.join('; '), source: `file ${path.basename(file)} (${pairs.length} cookie)` };
-    } catch (err) {
-        console.error('[music] gagal baca cookies.txt:', err && err.stack ? err.stack : err);
     }
-    return { cookie: '', source: '' };
+
+    const pairs = [];
+    for (const [name, entry] of cookieMap.entries()) {
+        pairs.push(`${name}=${entry.value}`);
+    }
+    return pairs.join('; ');
 }
 
-const { cookie: youtubeCookie, source: cookieSource } = loadYoutubeCookie();
+function loadYoutubeCookie() {
+    const fs = require('fs');
+    const path = require('path');
+    const fromEnv = (process.env.YOUTUBE_COOKIE || '').trim();
+
+    let cookie = '';
+    let source = '';
+    let cookieFile = '';
+
+    const defaultFile = process.env.YOUTUBE_COOKIE_FILE || path.join(__dirname, 'cookies.txt');
+    const fileExists = fs.existsSync(defaultFile);
+    if (fileExists) {
+        cookieFile = defaultFile;
+    }
+
+    if (fromEnv) {
+        if (fromEnv.includes('\t') || fromEnv.includes('\n')) {
+            cookie = parseNetscapeCookies(fromEnv);
+            source = 'env YOUTUBE_COOKIE (Netscape format)';
+        } else {
+            cookie = fromEnv;
+            source = 'env YOUTUBE_COOKIE';
+        }
+    } else if (fileExists) {
+        try {
+            const content = fs.readFileSync(defaultFile, 'utf8');
+            cookie = parseNetscapeCookies(content);
+            source = `file ${path.basename(defaultFile)}`;
+        } catch (err) {
+            console.error('[music] gagal baca cookies.txt:', err && err.stack ? err.stack : err);
+        }
+    }
+
+    // Check key auth cookies presence
+    const keyAuthNames = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO', '__Secure-1PSID'];
+    const presentKeys = [];
+    const absentKeys = [];
+
+    const parsedNames = new Set(
+        cookie ? cookie.split(';').map(p => p.trim().split('=')[0]).filter(Boolean) : []
+    );
+
+    for (const name of keyAuthNames) {
+        if (parsedNames.has(name)) {
+            presentKeys.push(name);
+        } else {
+            absentKeys.push(name);
+        }
+    }
+
+    console.log(`[music] cookie parsing: count=${parsedNames.size} present=[${presentKeys.join(', ')}] absent=[${absentKeys.join(', ')}]`);
+    if (cookie && !parsedNames.has('SAPISID') && !parsedNames.has('__Secure-3PAPISID')) {
+        console.warn('[music] login cookies missing (export may be logged-out/expired).');
+    }
+
+    return { cookie, source, cookieFile };
+}
+
+const { cookie: youtubeCookie, source: cookieSource, cookieFile } = loadYoutubeCookie();
 if (youtubeCookie) {
     console.log(`[music] cookie YouTube terdeteksi dari ${cookieSource}, extractor jalan dengan cookie login.`);
 } else {
     console.warn('[music] cookie YouTube tidak ada (env YOUTUBE_COOKIE / cookies.txt kosong), extractor jalan tanpa cookie (rawan 403/429), fallback SoundCloud aktif.');
 }
-player.extractors.register(YoutubeExtractor, youtubeCookie ? { cookie: youtubeCookie } : {});
+
+const youtubeOptions = {
+    downloads: {
+        trialOrder: ['adaptive', 'sabr', 'yt-dlp'],
+        ...(cookieFile ? { ytdlp: { cookiePath: cookieFile } } : {})
+    }
+};
+if (youtubeCookie) youtubeOptions.cookie = youtubeCookie;
+player.extractors.register(YoutubeExtractor, youtubeOptions);
 
 // SoundCloud, Spotify, Apple Music, Vimeo, Reverbnation, Attachment.
 // Spotify/Apple Music tracks bridge to a playable source automatically.

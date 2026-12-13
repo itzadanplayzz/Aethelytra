@@ -1,4 +1,5 @@
 // Shared playback guard: stops error spam when many tracks fail in a row.
+const { QueryType } = require('discord-player');
 //
 // - /stop and the circuit breaker bump a per-guild "generation" so an
 //   in-progress /playlist queuing loop aborts instead of re-adding tracks
@@ -226,6 +227,26 @@ function destroyQueue(queue) {
     try { queue.delete(); } catch (e) { /* ignore */ }
 }
 
+function isUrlQuery(query) {
+    return /^https?:\/\//i.test((query || '').trim());
+}
+
+async function searchTrack(player, query, requestedBy) {
+    let res;
+    if (isUrlQuery(query)) {
+        res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO });
+    } else {
+        res = await player.search(query, { requestedBy, searchEngine: QueryType.SOUNDCLOUD_SEARCH }).catch(() => null);
+        if (!res?.tracks?.length) {
+            res = await player.search(query, { requestedBy, searchEngine: QueryType.AUTO });
+        }
+    }
+
+    const firstTrack = res?.tracks?.[0];
+    console.log(`[music] search "${query}" -> source=${firstTrack?.source || '?'} extractor=${firstTrack?.extractor?.identifier || '?'} tracks=${res?.tracks?.length || 0}`);
+    return res;
+}
+
 module.exports = {
     MAX_CONSECUTIVE_FAILURES,
     ensureMetadata,
@@ -240,4 +261,6 @@ module.exports = {
     noteIntentionalSkip,
     checkSilentFinish,
     destroyQueue,
+    searchTrack,
+    isUrlQuery,
 };
