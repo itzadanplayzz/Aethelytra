@@ -29,7 +29,7 @@ module.exports = {
              channel: inter.channel
                     },
             spotifyBridge: client.config.opt.spotifyBridge,
-            volume: client.config.opt.defaultvolume,
+            volume: client.config.opt.volume,
             leaveOnEnd: client.config.opt.leaveOnEnd,
             leaveOnEmpty: client.config.opt.leaveOnEmpty
         });
