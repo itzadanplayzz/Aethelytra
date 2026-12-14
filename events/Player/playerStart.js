@@ -21,10 +21,20 @@ module.exports = (queue, track) => {
   // what value) actually failed. setVolume returning false is NOT an
   // error: with skipFFmpeg there is no volume DSP, so it cannot
   // apply and the raw opus passes through at full volume.
-  const volume = Number(client.config.opt.volume);
+// Volume: keep the listener's current setting across tracks (the old
+  // code reset it to config volume on every track start), but clamp it
+  // to maxVol (<=100) so nothing ever boosts past the original level
+  // and clips. Only a stuck-at-0/invalid volume falls back to config.
+  const maxVol = Math.min(100, Number(client.config.opt.maxVol) || 100);
+  const configVolume = Number(client.config.opt.volume);
+  const fallbackVolume = Math.min(maxVol, Math.max(1, Number.isFinite(configVolume) ? configVolume : 75));
   try {
     if (queue.node && typeof queue.node.setVolume === 'function') {
-      const applied = queue.node.setVolume(Number.isFinite(volume) ? volume : 75);
+      const current = Number(queue.node.volume);
+      const target = Number.isFinite(current) && current > 0
+        ? Math.min(maxVol, current)
+        : fallbackVolume;
+      const applied = queue.node.setVolume(target);
       if (!applied) {
         console.log('[music] setVolume tidak ter-apply (tidak ada volume DSP, skipFFmpeg) — audio lewat apa adanya');
       }
@@ -32,18 +42,39 @@ module.exports = (queue, track) => {
   } catch (e) {
     console.error('[music] setVolume gagal:', e && e.stack ? e.stack : String(e));
   }
+  // Bitrate: encode at the voice channel's maximum bitrate (its own
+  // bitrate setting). 'auto' in discord-player does exactly this, but
+  // spelling the number out lets the log prove what was applied -- if
+  // channelBitrate=64000 the channel setting itself is the ceiling and
+  // must be raised in Discord, no bot setting can exceed it cleanly.
+  // The opus encoder clamps to 128000, so boosted 256k/384k channels
+  // still encode at 128k (transparent for stereo music).
+  const channelBitrate = queue.channel ? Number(queue.channel.bitrate) : NaN;
+  const audioCfg = client.config.opt.audio || {};
+  const targetBitrate = Number.isFinite(channelBitrate) && channelBitrate > 0
+    ? channelBitrate
+    : 128000;
+  let encoderPresent = false;
   try {
     const encoder = queue.dispatcher && queue.dispatcher.audioResource
       ? queue.dispatcher.audioResource.encoder : null;
+    encoderPresent = !!encoder;
     if (queue.node && typeof queue.node.setBitrate === 'function' && encoder) {
-      queue.node.setBitrate('auto');
+      queue.node.setBitrate(targetBitrate);
+      if (audioCfg.fec !== false && typeof encoder.setFEC === 'function') {
+        encoder.setFEC(true);
+      }
+      const plp = Number(audioCfg.plp);
+      if (Number.isFinite(plp) && plp > 0 && typeof encoder.setPLP === 'function') {
+        encoder.setPLP(Math.min(1, plp));
+      }
     } else {
-      console.log('[music] setBitrate dilewati: encoder belum ada');
+      console.log('[music] setBitrate dilewati: encoder belum ada (opus sumber lewat apa adanya)');
     }
   } catch (e) {
     console.error('[music] setBitrate gagal:', e && e.stack ? e.stack : String(e));
   }
-  console.log(`[music] playerStart: ${track ? track.title : 'unknown track'} volume=${queue.node ? queue.node.volume : '?'} paused=${queue.node ? queue.node.paused : '?'}`);
+  console.log(`[music] playerStart: ${track ? track.title : 'unknown track'} volume=${queue.node ? queue.node.volume : '?'} paused=${queue.node ? queue.node.paused : '?'} channelBitrate=${Number.isFinite(channelBitrate) ? channelBitrate : '?'} targetBitrate=${targetBitrate} encoder=${encoderPresent ? 'ada' : 'tidak ada'} fec=${audioCfg.fec !== false}`);
   if (!client.config.app.loopMessage && queue.repeatMode !== 0) return;
 
   let EmojiState = client.config.app.enableEmojis;
