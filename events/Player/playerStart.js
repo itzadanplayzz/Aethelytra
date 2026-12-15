@@ -119,6 +119,16 @@ module.exports = (queue, track) => {
       .setCustomId("lyrics")
       .setStyle("Secondary");
 
+    const volumedown = new ButtonBuilder()
+      .setLabel(EmojiState ? emojis.volumeDown : ('Volume Down'))
+      .setCustomId('volumedown')
+      .setStyle('Primary');
+
+    const volumeup = new ButtonBuilder()
+      .setLabel(EmojiState ? emojis.volumeUp : ('Volume Up'))
+      .setCustomId('volumeup')
+      .setStyle('Primary');
+
     const row1 = new ActionRowBuilder().addComponents(
       back,
       loop,
@@ -126,7 +136,11 @@ module.exports = (queue, track) => {
       skip,
       lyrics
     );
+    const row2 = new ActionRowBuilder().addComponents(
+      volumedown,
+      volumeup
+    );
     const channel = queue.metadata ? queue.metadata.channel : null;
-    if (channel) await channel.send({ embeds: [embed], components: [row1] }).catch(() => {});
+    if (channel) await channel.send({ embeds: [embed], components: [row1, row2] }).catch(() => {});
   })().catch((e) => console.error('[music] playerStart handler error:', e));
 };
