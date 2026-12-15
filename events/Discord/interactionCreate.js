@@ -13,7 +13,14 @@ module.exports = async (client, inter) => {
     const publicReply =
         (inter.type === InteractionType.ApplicationCommand && PUBLIC_REPLY_COMMANDS.has(inter.commandName)) ||
         (inter.type === InteractionType.MessageComponent && PUBLIC_REPLY_BUTTONS.has(inter.customId));
-    await inter.deferReply({ ephemeral: !publicReply });
+    // Volume buttons update the panel message itself (see buttons/volumeup.js
+    // and buttons/volumedown.js): deferUpdate, not deferReply, so pressing
+    // them repeatedly edits that one message instead of creating new replies.
+    if (inter.type === InteractionType.MessageComponent && (inter.customId === 'volumeup' || inter.customId === 'volumedown')) {
+        await inter.deferUpdate();
+    } else {
+        await inter.deferReply({ ephemeral: !publicReply });
+    }
     if (inter.type === InteractionType.ApplicationCommand) {
         const DJ = client.config.opt.DJ;
         const command = client.commands.get(inter.commandName);
