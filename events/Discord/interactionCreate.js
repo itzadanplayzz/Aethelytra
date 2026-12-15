@@ -2,8 +2,18 @@ const { EmbedBuilder, InteractionType } = require('discord.js');
 const { useQueue } = require('discord-player');
 const { Translate } = require('../../process_tools');
 
+// Skip replies are public (like the "Started playing" message) so
+// everyone in the channel can see a track was skipped and by whom.
+// Every other command/button reply stays ephemeral. Visibility is
+// decided by deferReply, so it must be chosen here, before execute().
+const PUBLIC_REPLY_COMMANDS = new Set(['skip']);
+const PUBLIC_REPLY_BUTTONS = new Set(['skip']);
+
 module.exports = async (client, inter) => {
-    await inter.deferReply({ ephemeral: true });
+    const publicReply =
+        (inter.type === InteractionType.ApplicationCommand && PUBLIC_REPLY_COMMANDS.has(inter.commandName)) ||
+        (inter.type === InteractionType.MessageComponent && PUBLIC_REPLY_BUTTONS.has(inter.customId));
+    await inter.deferReply({ ephemeral: !publicReply });
     if (inter.type === InteractionType.ApplicationCommand) {
         const DJ = client.config.opt.DJ;
         const command = client.commands.get(inter.commandName);
