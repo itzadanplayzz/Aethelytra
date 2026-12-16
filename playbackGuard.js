@@ -445,6 +445,9 @@ async function innertubeBrowse(body) {
     const res = await fetch('https://www.youtube.com/youtubei/v1/browse?prettyPrint=false', {
         method: 'POST',
         headers,
+        // Tanpa timeout, fetch yang menggantung bikin /play playlist
+        // diam selamanya tanpa log error (laporan raden 16 Des 10:50).
+        signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
             context: { client: { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'en', gl: 'US' } },
             ...body,
