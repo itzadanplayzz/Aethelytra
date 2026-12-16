@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="banner.png" width="100%" alt="Aethelytra banner" />
+<img src="banner.gif" width="100%" alt="Aethelytra banner" />
 
 <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=19&pause=900&color=8B9DFF&center=true&vCenter=true&width=640&lines=Stream+from+YouTube+%26+YouTube+Music;Drop+a+playlist+link%2C+queue+everything;One-message+volume+control%2C+zero+spam;No+silence.+No+crackle.+No+hangs." alt="Typing SVG" />
 
