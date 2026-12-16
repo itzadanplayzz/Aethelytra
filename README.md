@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:0f0c29,50:302b63,100:24243e&text=Aetherwave&fontSize=72&fontColor=ffffff&fontAlignY=38&desc=Discord%20music%20bot%20%C2%B7%20YouTube%20%2F%20YouTube%20Music%20%2F%20SoundCloud%20%2F%20Spotify&descAlignY=58&descSize=17" width="100%" alt="Aetherwave banner" />
+<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:0f0c29,50:302b63,100:24243e&text=Aethelytra&fontSize=72&fontColor=ffffff&fontAlignY=38&desc=Discord%20music%20bot%20%C2%B7%20YouTube%20%2F%20YouTube%20Music%20%2F%20SoundCloud%20%2F%20Spotify&descAlignY=58&descSize=17" width="100%" alt="Aethelytra banner" />
 
 <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=19&pause=900&color=8B9DFF&center=true&vCenter=true&width=640&lines=Stream+from+YouTube+%26+YouTube+Music;Drop+a+playlist+link%2C+queue+everything;One-message+volume+control%2C+zero+spam;No+silence.+No+crackle.+No+hangs." alt="Typing SVG" />
 
@@ -11,10 +11,10 @@
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
-[![Stars](https://img.shields.io/github/stars/itzadanplayzz/Aetherwave?style=flat-square&color=FFD700)](https://github.com/itzadanplayzz/Aetherwave/stargazers)
-[![Forks](https://img.shields.io/github/forks/itzadanplayzz/Aetherwave?style=flat-square&color=8B9DFF)](https://github.com/itzadanplayzz/Aetherwave/network/members)
-[![Last commit](https://img.shields.io/github/last-commit/itzadanplayzz/Aetherwave?style=flat-square&color=00C853)](https://github.com/itzadanplayzz/Aetherwave/commits/master)
-[![Repo size](https://img.shields.io/github/repo-size/itzadanplayzz/Aetherwave?style=flat-square&color=FF6EC7)](https://github.com/itzadanplayzz/Aetherwave)
+[![Stars](https://img.shields.io/github/stars/itzadanplayzz/Aethelytra?style=flat-square&color=FFD700)](https://github.com/itzadanplayzz/Aethelytra/stargazers)
+[![Forks](https://img.shields.io/github/forks/itzadanplayzz/Aethelytra?style=flat-square&color=8B9DFF)](https://github.com/itzadanplayzz/Aethelytra/network/members)
+[![Last commit](https://img.shields.io/github/last-commit/itzadanplayzz/Aethelytra?style=flat-square&color=00C853)](https://github.com/itzadanplayzz/Aethelytra/commits/master)
+[![Repo size](https://img.shields.io/github/repo-size/itzadanplayzz/Aethelytra?style=flat-square&color=FF6EC7)](https://github.com/itzadanplayzz/Aethelytra)
 
 **A Discord music bot that lives in your voice channel and is always ready to play.**
 Full slash-command suite, an interactive button panel, and a playlist parser actively maintained against YouTube's ever-changing formats.
@@ -81,8 +81,8 @@ Full slash-command suite, an interactive button panel, and a playlist parser act
 ## 🚀 Quick Start
 
 ```bash
-git clone https://github.com/itzadanplayzz/Aetherwave.git
-cd Aetherwave
+git clone https://github.com/itzadanplayzz/Aethelytra.git
+cd Aethelytra
 npm install
 ```
 
@@ -120,7 +120,7 @@ npm start
 ## 📁 Project Structure
 
 ```
-Aetherwave/
+Aethelytra/
 ├── commands/
 │   ├── core/          # help, ping
 │   └── music/         # play, playlist, queue, lyrics, ...
