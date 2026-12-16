@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:0f0c29,50:302b63,100:24243e&text=Aethelytra&fontSize=72&fontColor=ffffff&fontAlignY=38&desc=Discord%20music%20bot%20%C2%B7%20YouTube%20%2F%20YouTube%20Music%20%2F%20SoundCloud%20%2F%20Spotify&descAlignY=58&descSize=17" width="100%" alt="Aethelytra banner" />
+<img src="banner.png" width="100%" alt="Aethelytra banner" />
 
 <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=19&pause=900&color=8B9DFF&center=true&vCenter=true&width=640&lines=Stream+from+YouTube+%26+YouTube+Music;Drop+a+playlist+link%2C+queue+everything;One-message+volume+control%2C+zero+spam;No+silence.+No+crackle.+No+hangs." alt="Typing SVG" />
 
