@@ -1,158 +1,152 @@
-# Music-bot
+<div align="center">
 
-A complete code to download for a music bot 🎧
+<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:0f0c29,50:302b63,100:24243e&text=Music-bot&fontSize=72&fontColor=ffffff&fontAlignY=38&desc=Discord%20music%20bot%20%C2%B7%20YouTube%20%2F%20YouTube%20Music%20%2F%20SoundCloud%20%2F%20Spotify&descAlignY=58&descSize=17" width="100%" alt="Music-bot banner" />
 
-Looking for a code for a music bot? This fully open-source code is made for your project!
+<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=19&pause=900&color=8B9DFF&center=true&vCenter=true&width=640&lines=Putar+lagu+dari+YouTube+%26+YouTube+Music;Playlist+link%3F+Langsung+antre+semua;Tombol+volume+satu+pesan%2C+tanpa+spam;Anti-diam%2C+anti-kresek%2C+anti-nyangkut" alt="Typing SVG" />
 
-If you need help with this project, to get support faster you can join the help server by just clicking [here](https://discord.gg/5cGSYV8ZZj).
+<br/>
 
-*If you don't have any development knowledge, it is recommended to join the Discord support server to get help.*
+[![discord.js](https://img.shields.io/badge/discord.js-v14-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.js.org/)
+[![discord-player](https://img.shields.io/badge/discord--player-v7-FF4E45?style=for-the-badge&logo=youtube&logoColor=white)](https://discord-player.js.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
-### ⚡ Configuration
+[![Stars](https://img.shields.io/github/stars/itzadanplayzz/Music-bot?style=flat-square&color=FFD700)](https://github.com/itzadanplayzz/Music-bot/stargazers)
+[![Forks](https://img.shields.io/github/forks/itzadanplayzz/Music-bot?style=flat-square&color=8B9DFF)](https://github.com/itzadanplayzz/Music-bot/network/members)
+[![Last commit](https://img.shields.io/github/last-commit/itzadanplayzz/Music-bot?style=flat-square&color=00C853)](https://github.com/itzadanplayzz/Music-bot/commits/master)
+[![Repo size](https://img.shields.io/github/repo-size/itzadanplayzz/Music-bot?style=flat-square&color=FF6EC7)](https://github.com/itzadanplayzz/Music-bot)
 
-Important!!! In order to work you need to rename `.env.example` to `.env`
+**Bot musik Discord yang tinggal parkir di voice channel dan siap muter lagu kapan aja.**
+Slash command lengkap, panel tombol interaktif, dan parser playlist yang terus dirawat ngikutin perubahan YouTube.
 
-Open the configuration file located in the main folder `config.js`.
+</div>
 
-```js
-const process = require('process');
-module.exports = {
-    app: {
-        token: process.env.DISCORD_TOKEN || 'xxx',
-        playing: 'by the Community ❤️',
-        global: true,
-        guild: process.env.GUILD_ID || 'xxx',
-        extraMessages: false,
-        loopMessage: false,
-        lang: 'en',
-        enableEmojis: false,
-    },
+---
 
-    emojis:{
-        'back': '⏪',
-        'skip': '⏩',
-        'ResumePause': '⏯️',
-        'savetrack': '💾',
-        'volumeUp': '🔊',
-        'volumeDown': '🔉',
-        'loop': '🔁',
-    },
+## ✨ Fitur
 
-    opt: {
-        DJ: {
-            enabled: false,
-            roleName: '',
-            commands: []
-        },
-        Translate_Timeout: 10000,
-        maxVol: 100,
-        spotifyBridge: true,
-        volume: 75,
-        leaveOnEmpty: true,
-        leaveOnEmptyCooldown: 30000,
-        leaveOnEnd: true,
-        leaveOnEndCooldown: 30000,
-        discordPlayer: {
-            ytdlOptions: {
-                quality: 'highestaudio',
-                highWaterMark: 1 << 25
-            }
-        }
-    }
-};
+| | |
+|---|---|
+| 🎵 **Multi-sumber** | YouTube, YouTube Music, SoundCloud, Spotify, Apple Music, Vimeo, dan attachment audio |
+| 📃 **Playlist link** | Tempel link playlist YouTube / YT Music, semua lagunya langsung masuk antrean (sampai 500 lagu) |
+| 🎛️ **Panel tombol** | Back · Loop · Pause/Resume · Skip · Lyrics · Volume Down/Up, semua dari satu pesan |
+| 🔊 **Volume satu pesan** | Pencet tombol volume berkali-kali, angka volumenya berubah di pesan yang sama — tanpa spam pesan baru |
+| 🎧 **Audio jernih** | Bitrate opus maksimum channel + FEC, volume dibatasi 100 biar tidak clipping / kresek |
+| 🛡️ **Anti-nyangkut** | Circuit breaker setelah 5 lagu gagal beruntun, deteksi lagu senyap, timeout di semua fetch |
+| 🏠 **Parkir di VC** | Auto-join voice channel saat nyala, tidak keluar sendiri saat antrean habis |
+| 📜 **Lirik** | `/lyrics` dan `/syncedlyrics` buat lirik biasa dan lirik sinkron |
+
+## 🎮 Commands
+
+<details open>
+<summary><b>▶️ Playback</b></summary>
+
+| Command | Fungsi |
+|---|---|
+| `/play` | Putar lagu dari judul, link video, atau link playlist |
+| `/playlist` | Putar playlist bawaan (203 lagu), bisa di-shuffle |
+| `/playnext` | Sisipkan lagu jadi antrean berikutnya |
+| `/search` | Cari lagu dan pilih dari hasil pencarian |
+| `/pause` · `/resume` | Jeda / lanjutkan |
+| `/skip` · `/skipto` | Lewati lagu / lompat ke antrean tertentu |
+| `/back` | Kembali ke lagu sebelumnya |
+| `/stop` | Berhenti dan bersihkan antrean |
+| `/seek` | Lompat ke detik tertentu |
+| `/volume` | Atur volume 0–100 |
+| `/loop` | Ulangi lagu / antrean |
+| `/shuffle` | Acak antrean |
+
+</details>
+
+<details>
+<summary><b>📋 Antrean & info</b></summary>
+
+| Command | Fungsi |
+|---|---|
+| `/queue` | Lihat antrean |
+| `/nowplaying` | Lagu yang sedang diputar |
+| `/controller` | Panel kontrol tombol |
+| `/history` | Riwayat lagu |
+| `/clear` | Kosongkan antrean |
+| `/jump` | Lompat ke posisi antrean |
+| `/remove` | Hapus lagu dari antrean |
+| `/save` | Simpan lagu ke DM |
+| `/lyrics` · `/syncedlyrics` | Lirik lagu |
+| `/filter` | Efek audio |
+| `/join` · `/dc` | Masuk / keluar voice channel |
+| `/ping` · `/help` | Cek latensi / daftar command |
+
+</details>
+
+## 🚀 Quick Start
+
+```bash
+git clone https://github.com/itzadanplayzz/Music-bot.git
+cd Music-bot
+npm install
 ```
 
-Basic configuration
+Buat file `.env` di folder utama:
 
-- `app/token`, the token of the bot available on the [Discord Developers](https://discordapp.com/developers/applications) section
-- `app/playing`, the activity of the bot
-- `app/global`, whether the commands will work on all servers or just one (if global they might take up to an hour to show up)
-- `app/guild`, the guild the slash command will be loaded to (this only applies if global is set to false)
-- `app/extraMessages` will increase the amount of bot spam, while you get more infomation (not recommended) 
+```env
+TOKEN=token-bot-discord-kamu
+GUILD_ID=id-server-discord-kamu
 
-- `app/lang` will change the bot client language [__**See below for supported language codes**__]
+# Opsional, buat mengurangi error 403/429 dari YouTube:
+# YOUTUBE_COOKIE=cookie-youtube-kamu
+# atau taruh file cookies.txt (format Netscape) di folder utama
+```
 
-- `app/Translate_Timeout` will set the time limit the bot has to create the translation succesfully. If the time is out, only the original english version will be printed. Set to `none` if you want to disable it (No Timeout). 
+Lalu jalankan:
 
-- `app/enableEmojis` will change the player buttons with emojis if set to true. `false` will replace them by basic english words
+```bash
+npm start
+```
 
-- `opt/loopMessage`, if the message that a music is played should be sent when it is looped
+> **Catatan:** aktifkan intent **Server Members** dan **Message Content** di Discord Developer Portal, dan beri bot izin **Connect** + **Speak** di voice channel.
 
-DJ mode configuration
+## 🧰 Tech Stack
 
-- `opt/DJ/enabled`, whether the DJ mode should be activated or not 
-- `opt/DJ/roleName`, the name of the DJ role to be used
-- `opt/DJ/commands`, the list of commands limited to members with the DJ role
+<div align="center">
 
-Advanced configuration (only change if you know what you are doing)
+<img src="https://skillicons.dev/icons?i=nodejs,js,discord,github,vscode&theme=dark" alt="Tech stack" />
 
-- `opt/maxVol`, the maximum volume that users can define
-- `opt/spotifyBridge`, takes spotify songs/playlists and searches it on youtube and plays it (highly recommended)
-- `opt/volume`, is the defaul volume the queue will start at
-- `opt/leaveOnEmpty`, if the bot will leave when the queue is empty
-- `opt/leaveOnEmptyCooldown`, the cooldown before the bot leaves when the queue is empty
-- `opt/leaveOnEnd`,  if the bot will leave on finishing the queue
-- `opt/leaveOnEndCooldown`, the cooldown before the bot leaves on finishing the queue
-- `opt/discordPlayer`, options used by discord-player
+<br/><br/>
 
-### 📑 Installation
-To use the project correctly you will need some tools.
+`discord.js v14` · `discord-player v7` · `discord-player-youtubei` · `@discord-player/extractor` · `ffmpeg-static` · `@snazzah/davey` (DAVE voice protocol)
 
-WARNING: You MUST use Node.js version `v18.20.2`, otherwise, you will encounter major compatibility issues.
+</div>
 
-[FFmpeg](https://www.ffmpeg.org) to process audio ( make sure to download the latest version availble )
+## 📁 Struktur
 
-[Node JS](https://nodejs.org/en/) (`v18.20.2`) for environment
+```
+Music-bot/
+├── commands/
+│   ├── core/          # help, ping
+│   └── music/         # play, playlist, queue, lyrics, ...
+├── buttons/           # handler tombol panel
+├── events/
+│   ├── Discord/       # ready, interactionCreate
+│   └── Player/        # playerStart, error, ...
+├── playbackGuard.js   # anti-spam, parser playlist, guard playback
+├── playlist.txt       # daftar lagu /playlist
+├── config.js
+└── main.js
+```
 
-[yarn](https://yarnpkg.com/getting-started/usage) for package management
+## 🙏 Credits
 
-Without forgetting of course the code editor, we recommend [visual studio code](https://code.visualstudio.com/) 
+- Dikembangkan dan dirawat oleh **[itzadanplayzz](https://github.com/itzadanplayzz)**
+- Berbasis [ZerioDev/Music-bot](https://github.com/ZerioDev/Music-bot) — terima kasih buat fondasinya
 
-Now in your terminal run the following commands assuming you are in the same directory as the project.
+## 📄 License
 
-`yarn install` (or `npm install` **not recommended** as it might not work)
+Dirilis di bawah lisensi [GPL-3.0](LICENSE). Bebas dipakai, diubah, dan disebarkan sesuai ketentuan lisensinya.
 
-`node .` (or `node main.js`)
+<div align="center">
 
-and Done, your bot should be running!
+<img src="https://capsule-render.vercel.app/api?type=waving&height=110&color=0:24243e,50:302b63,100:0f0c29&section=footer" width="100%" alt="footer" />
 
-Realized with ❤️ by the Community.
+**⭐ Kalau bot ini kepakai, kasih star ya!**
 
-Please do not withdraw the license and keep the credits on this project. 
-
-To have full access to the project and to be able to withdraw the credits a small donation is accepted.
-
-### ❗supported languages: 
-
-| Code | Language | Code | Language | Code | Language |
-| ---- | -------- | ---- | -------- | ---- | -------- |
-| `af` | Afrikaans | `bn` | Bengali | `da` | Danish |
-| `sq` | Albanian | `bg` | Bulgarian | `nl` | Dutch |
-| `ar` | Arabic | `ca` | Catalan | `en` | English |
-| `hy` | Armenian | `hr` | Croatian | `et` | Estonian |
-| `eu` | Basque | `cs` | Czech | `fi` | Finnish |
-| `be` | Belarusian | `cy` | Welsh | `fr` | French |
-| `bs` | Bosnian | `de` | German | `ga` | Irish |
-| `ja` | Japanese | `jv` | Javanese | `ka` | Georgian |
-| `kn` | Kannada | `kk` | Kazakh | `km` | Khmer |
-| `ko` | Korean | `ku` | Kurdish | `ky` | Kyrgyz |
-| `la` | Latin | `lb` | Luxembourgish | `lo` | Lao |
-| `lt` | Lithuanian | `lv` | Latvian | `mg` | Malagasy |
-| `mi` | Maori | `mk` | Macedonian | `ml` | Malayalam |
-| `mn` | Mongolian | `mr` | Marathi | `ms` | Malay |
-| `mt` | Maltese | `my` | Burmese | `ne` | Nepali |
-| `no` | Norwegian | `ny` | Chichewa | `pa` | Punjabi |
-| `pl` | Polish | `ps` | Pashto | `pt` | Portuguese |
-| `ro` | Romanian | `ru` | Russian | `sd` | Sindhi |
-| `si` | Sinhalese | `sk` | Slovak | `sl` | Slovenian |
-| `sm` | Samoan | `sn` | Shona | `so` | Somali |
-| `sq` | Albanian | `sr` | Serbian | `st` | Sesotho |
-| `su` | Sundanese | `sv` | Swedish | `sw` | Swahili |
-| `ta` | Tamil | `te` | Telugu | `th` | Thai |
-| `tr` | Turkish | `uk` | Ukrainian | `ur` | Urdu |
-| `vi` | Vietnamese | `xh` | Xhosa | `yi` | Yiddish |
-| `zu` | Zulu | `id` | Indonesian | | |
-
-### 📝 ToDo 
-
--  [ ] Vote to skip command https://github.com/ZerioDev/Music-bot/issues/187
+</div>
