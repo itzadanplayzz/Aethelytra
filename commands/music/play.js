@@ -20,9 +20,17 @@ module.exports = {
         const player = useMainPlayer();
 
         const song = inter.options.getString('song');
-        const res = await guard.searchTrack(player, song, inter.member);
-
+        console.log(`[music] /play diterima: "${song}" dari ${inter.user ? inter.user.tag : '?'}`);
         let defaultEmbed = new EmbedBuilder().setColor('#2f3136');
+        let res = null;
+        try {
+            res = await guard.searchTrack(player, song, inter.member);
+        } catch (error) {
+            console.log(`[music] /play search error: ${error && error.stack ? error.stack : error}`);
+            defaultEmbed.setAuthor({ name: await Translate(`Search failed... try again ? <❌>`) });
+            return inter.editReply({ embeds: [defaultEmbed] });
+        }
+        console.log(`[music] /play search selesai: tracks=${res?.tracks?.length || 0} playlist=${res?.playlist ? res.playlist.title : '-'}`);
 
         if (!res?.tracks.length) {
             defaultEmbed.setAuthor({ name: await Translate(`No results found... try again ? <❌>`) });
