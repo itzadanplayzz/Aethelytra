@@ -55,7 +55,13 @@ module.exports = async (client, inter) => {
             }
         }
 
-        command.execute({ inter, client });
+        console.log(`[music] command /${inter.commandName} diterima dari ${inter.user ? inter.user.tag : '?'}`);
+        try {
+            await command.execute({ inter, client });
+        } catch (error) {
+            console.log(`[music] command /${inter.commandName} error: ${error && error.stack ? error.stack : error}`);
+            try { await inter.editReply({ content: '❌ Error, coba lagi ya.' }); } catch (e) { /* reply sudah lewat/kedaluwarsa */ }
+        }
     } else if (inter.type === InteractionType.MessageComponent) {
         const customId = inter.customId;
         if (!customId) return;
