@@ -398,9 +398,48 @@ function parsePlaylistVideo(renderer) {
     };
 }
 
+// Format Innertube baru (Des 2026): entri playlist datang sebagai
+// lockupViewModel, bukan playlistVideoRenderer lagi. Tanpa parser ini
+// playlist terbaca 0 lagu (laporan raden 16 Des 16:25, playlist publik
+// 27 video halaman pertama tapi terkumpul 0).
+function parseLockupVideo(lockup) {
+    if (!lockup || !lockup.contentId) return null;
+    if (lockup.contentType && lockup.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') return null;
+    const meta = lockup.metadata && lockup.metadata.lockupMetadataViewModel;
+    const title = ((meta && meta.title && meta.title.content) || '').trim();
+    if (!title || title === '[Deleted video]' || title === '[Private video]') return null;
+    let author = '';
+    const rows = meta && meta.metadata && meta.metadata.contentMetadataViewModel
+        && meta.metadata.contentMetadataViewModel.metadataRows;
+    if (Array.isArray(rows) && rows[0] && Array.isArray(rows[0].metadataParts)
+        && rows[0].metadataParts[0] && rows[0].metadataParts[0].text) {
+        author = (rows[0].metadataParts[0].text.content || '').trim();
+    }
+    const thumbVm = lockup.contentImage && lockup.contentImage.thumbnailViewModel;
+    const sources = thumbVm && thumbVm.image && Array.isArray(thumbVm.image.sources)
+        ? thumbVm.image.sources : [];
+    let duration = '';
+    for (const overlay of (thumbVm && thumbVm.overlays) || []) {
+        const badges = overlay.thumbnailBottomOverlayViewModel
+            && overlay.thumbnailBottomOverlayViewModel.badges;
+        for (const badge of badges || []) {
+            const text = badge.thumbnailBadgeViewModel && badge.thumbnailBadgeViewModel.text;
+            if (text && /^\d+:\d{2}(:\d{2})?$/.test(text.trim())) duration = text.trim();
+        }
+    }
+    return {
+        videoId: lockup.contentId,
+        title,
+        author,
+        duration,
+        thumbnail: sources.length ? sources[sources.length - 1].url : '',
+    };
+}
+
 // Walk a browse response collecting playlist entries in order plus
-// the next continuation token. Only the playlistVideoListRenderer /
-// appendContinuationItemsAction containers are read, so sidebar /
+// the next continuation token. Only the playlist containers are read
+// (playlistVideoListRenderer lama, itemSectionRenderer format baru,
+// appendContinuationItemsAction buat halaman lanjutan), so sidebar /
 // header copies of the same videos are not double-counted.
 function collectPlaylistPage(data) {
     const videos = [];
@@ -410,11 +449,19 @@ function collectPlaylistPage(data) {
             if (item.playlistVideoRenderer) {
                 const video = parsePlaylistVideo(item.playlistVideoRenderer);
                 if (video) videos.push(video);
+            } else if (item.lockupViewModel) {
+                const video = parseLockupVideo(item.lockupViewModel);
+                if (video) videos.push(video);
             } else if (item.continuationItemRenderer) {
                 const token = item.continuationItemRenderer.continuationEndpoint
                     && item.continuationItemRenderer.continuationEndpoint.continuationCommand
                     && item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
                 if (token) continuation = token;
+            } else if (item.continuationItemViewModel) {
+                const cmd = item.continuationItemViewModel.continuationCommand
+                    && item.continuationItemViewModel.continuationCommand.innertubeCommand
+                    && item.continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand;
+                if (cmd && cmd.token) continuation = cmd.token;
             }
         }
     };
@@ -426,6 +473,20 @@ function collectPlaylistPage(data) {
         }
         if (node.appendContinuationItemsAction) {
             readItems(node.appendContinuationItemsAction.continuationItems);
+            return;
+        }
+        if (node.itemSectionRenderer) {
+            // Format baru: lockup langsung di contents. Format lama:
+            // playlistVideoListRenderer bersarang di dalam itemSection,
+            // jadi anak-anaknya tetap harus dijelajahi.
+            readItems(node.itemSectionRenderer.contents);
+            for (const item of node.itemSectionRenderer.contents || []) walk(item);
+            return;
+        }
+        if (node.continuationItemRenderer || node.continuationItemViewModel) {
+            // Token halaman lanjutan bisa duduk langsung di sectionList,
+            // di luar itemSection (format baru).
+            readItems([node]);
             return;
         }
         for (const key of Object.keys(node)) walk(node[key]);
