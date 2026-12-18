@@ -1,4 +1,5 @@
 const { useMainPlayer } = require('discord-player');
+const { searchLyrics } = require('../lyricsMatch');
 const { Translate } = require('../process_tools');
 const guard = require('../playbackGuard');
 
@@ -11,16 +12,10 @@ module.exports = async ({ inter, queue }) => {
     const metadataThread = metadata.lyricsThread;
     if (metadataThread && !metadataThread.archived) return inter.editReply({ content: await Translate(`Lyrics thread already created <${inter.member}> ! <${metadataThread}>`) });
 
-    const results = await player.lyrics
-        .search({
-            q: queue.currentTrack.title
-        })
-        .catch(async (e) => {
-            console.log(e);
-            return inter.editReply({ content: await Translate(`Error! Please contact Developers! | <❌>`) });
-        });
-
-    const lyrics = results?.[0];
+    const lyrics = await searchLyrics(player, queue.currentTrack).catch(async (e) => {
+                console.log(e);
+                return inter.editReply({ content: await Translate(`Error! Please contact Developers! | <❌>`) });
+            });
     if (!lyrics?.plainLyrics) return inter.editReply({ content: await Translate(`No lyrics found for <${queue.currentTrack.title}>... try again ? <❌>`) });
 
     const thread = await (metadata.channel || inter.channel).threads.create({

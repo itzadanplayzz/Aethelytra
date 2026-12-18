@@ -1,5 +1,6 @@
 const { EmbedBuilder } = require('discord.js');
 const { useMainPlayer, useQueue } = require('discord-player');
+const { searchLyrics } = require('../../lyricsMatch');
 const { Translate } = require('../../process_tools');
 
 module.exports = {
@@ -12,16 +13,10 @@ module.exports = {
         const queue = useQueue(inter.guild);
         if (!queue?.isPlaying()) return inter.editReply({ content: await Translate(`No music currently playing <${inter.member}>... try again ? <❌>`) });
 
-        const results = await player.lyrics
-            .search({
-                q: queue.currentTrack.title
-            })
-            .catch(async (e) => {
+        const lyrics = await searchLyrics(player, queue.currentTrack).catch(async (e) => {
                 console.log(e);
                 return inter.editReply({ content: await Translate(`Error! Please contact Developers! | <❌>`) });
             });
-
-        const lyrics = results?.[0];
         if (!lyrics?.plainLyrics) return inter.editReply({ content: await Translate(`No lyrics found for <${queue.currentTrack.title}>... try again ? <❌>`) });
 
         const trimmedLyrics = lyrics.plainLyrics.substring(0, 1997);
