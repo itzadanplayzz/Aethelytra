@@ -119,6 +119,11 @@ module.exports = (queue, track) => {
       .setCustomId("lyrics")
       .setStyle("Secondary");
 
+    const syncedlyrics = new ButtonBuilder()
+      .setLabel(await Translate("Sync Lyrics"))
+      .setCustomId('syncedlyrics')
+      .setStyle('Secondary');
+
     const volumedown = new ButtonBuilder()
       .setLabel(EmojiState ? emojis.volumeDown : ('Volume Down'))
       .setCustomId('volumedown')
@@ -138,7 +143,8 @@ module.exports = (queue, track) => {
     );
     const row2 = new ActionRowBuilder().addComponents(
       volumedown,
-      volumeup
+      volumeup,
+      syncedlyrics
     );
     const channel = queue.metadata ? queue.metadata.channel : null;
     if (channel) await channel.send({ embeds: [embed], components: [row1, row2] }).catch(() => {});
