@@ -1,6 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, EmbedBuilder } = require("discord.js");
 const { Translate } = require("../../process_tools");
 const guard = require("../../playbackGuard");
+const { position } = require("../../queuePosition");
 
 module.exports = (queue, track) => {
   guard.ensureMetadata(queue);
@@ -92,6 +93,7 @@ module.exports = (queue, track) => {
         ),
         iconURL: track.thumbnail,
       })
+      .setDescription(`Song ${position(queue).current} of ${position(queue).total} • ${track.duration || ''}`)
       .setColor("#2f3136");
 
     const back = new ButtonBuilder()
